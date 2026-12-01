@@ -94,7 +94,12 @@ def create_candidate_router(
                                  (Candidate.specialty, specialty),
                                  (Candidate.city, city), (Candidate.state, state)):
             if expected:
-                stmt = stmt.where(func.lower(column).in_([part.strip().lower() for part in expected.split(",")]))
+                choices = [part.strip().lower() for part in expected.split(",")]
+                condition: ColumnElement[bool] = func.lower(column).in_(choices)
+                missing = {"industry": "unverified", "profession": "needs review"}.get(column.key)
+                if missing in choices:
+                    condition = condition | (func.coalesce(column, "") == "")
+                stmt = stmt.where(condition)
         if min_experience is not None:
             stmt = stmt.where(Candidate.years_experience >= min_experience)
         for field, expected in (("skills", skill), ("licenses", license),
@@ -150,6 +155,8 @@ def create_candidate_router(
             SourceFile.candidate_id == candidate_id, SourceFile.deleted_at.is_(None)
         ))
         return {**candidate_summary(candidate), "profile": candidate.profile,
+                "industry_origin": ("Recruiter correction" if "industry" in candidate.corrections
+                                    else candidate.profile.get("industry_origin")),
                 "sources": [{"id": source.id, "web_url": source.original_url} for source in sources]}
 
     @router.patch("/candidates/{candidate_id}", dependencies=write_guard)

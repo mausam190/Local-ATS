@@ -106,7 +106,7 @@ function ImportStatus() {
         <p>{source.counts.done ?? 0} parsed, {source.counts.failed ?? 0} failed</p>
         {!!source.candidates.length && <details><summary>Pilot candidates ({source.candidates.length})</summary>
         <div style={{overflowX:"auto"}}><table><thead><tr>{["Name","Email","Phone","Location","Industry","Profession","Specialty","Licenses","Years","Needs verification"].map(t=><th key={t}>{t}</th>)}</tr></thead>
-        <tbody>{source.candidates.map((c,i)=><tr key={i}>{[c.name,c.email,c.phone,c.location,c.industry,c.profession,c.specialty,c.licenses.join(", "),c.years,c.uncertain.join(", ")].map((v,j)=><td key={j}>{v ?? "Unverified"}</td>)}</tr>)}</tbody></table></div></details>}
+        <tbody>{source.candidates.map((c,i)=><tr key={i}>{[c.name,c.email,c.phone,c.location,c.industry,c.profession ?? "Needs review",c.specialty,c.licenses.join(", "),c.years,c.uncertain.join(", ")].map((v,j)=><td key={j}>{v ?? "Unverified"}</td>)}</tr>)}</tbody></table></div></details>}
       </div>
     </div>)}
     {failures.data?.map((item) => <div className="list-row" key={item.id}>

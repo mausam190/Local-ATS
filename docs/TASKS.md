@@ -21,3 +21,5 @@
 - [x] Run the DB-only local synced folder pilot, verify the review table and unchanged-file skip, and publish anonymized counts. Further folders await explicit admin approval.
 
 - [x] Correct title and location mapping, migrate and repair retained profiles, and verify normal Boolean search end to end on Windows/SQLite.
+
+- [x] Verify the shared folder through Windows OneDrive, repeat its restricted pilot, and test independent industry classification and filtered Boolean search.

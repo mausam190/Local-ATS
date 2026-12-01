@@ -54,3 +54,22 @@ The signed-in Administration screen shows the actual values and the full list of
 Duplicate detection used exact content hashes, unique matching email, or a matching name and phone. Unlinked near-duplicates require human review. The local worker used rules only. Bulk approval remains off.
 
 Repeat discovery skipped all 25 unchanged files and queued zero. Chromium verified that the signed-in pilot table contains 25 rows. No full import was started.
+
+## Shared-folder verification and independent industry preview
+
+The signed-in Windows OneDrive provider registered the configured mount for the
+Documents library and the requested remote Database subfolder. Its FullRemotePath
+matched the authorized folder, including its parent. The launcher checks this
+mapping before starting the worker. This pilot used OneDrive desktop sync.
+Microsoft Graph device login and Graph delta were not exercised.
+
+The DB-only read-only pilot examined 25 resumes and obtained readable text from
+all 25. One PDF triggered the short-page OCR fallback. Zero short pages had
+embedded image evidence of a scanned page. There were zero failures. Repeat sync
+queued zero, skipped 25, and left the database at 29 candidates. Bulk is off.
+
+A preview across 29 local profiles proposed 7 newly supported Healthcare and 2
+Non-IT classifications, plus capitalization changes for 10 existing labels.
+The repair also records classification provenance. Historical labels reconstructed
+from retained text are identified as earlier-rule replays. No live profile
+changes were applied during this preview.

@@ -34,4 +34,4 @@ def test_contact_and_credential_headers() -> None:
     assert parse_rules("Taylor Example\nRad Tech").profession == "Radiologic Technologist"
     assert parse_rules("Taylor Example\nCNA, TX").licenses == ["CNA"]
     assert parse_rules("Taylor Example demo@example.test\nRN, TX").licenses == ["RN"]
-    assert parse_rules("Taylor Example\nPosition\nAdministrative Assistant").industry == "non-IT"
+    assert parse_rules("Taylor Example\nPosition\nAdministrative Assistant").industry == "Non-IT"

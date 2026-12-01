@@ -12,26 +12,26 @@ NAME = re.compile(r"^[^\W\d_][\w.'’-]+(?:\s+[^\W\d_][\w.'’-]+){1,4}$", re.UN
 YEARS = re.compile(r"\b(\d{1,2})\+?\s+years?(?: of)?\s+experience\b", re.IGNORECASE)
 
 TITLES = {
-    "Licensed Vocational Nurse": ("healthcare", ("LVN", "Licensed Vocational Nurse")),
-    "Licensed Practical Nurse": ("healthcare", ("LPN", "Licensed Practical Nurse")),
-    "Nursing Assistant": ("healthcare", ("CNA", "Certified Nursing Assistant")),
-    "CT Technologist": ("healthcare", ("CT Technologist", "CT Tech", "Computed Tomography Technologist")),
-    "Radiologic Technologist": ("healthcare", ("Rad Tech", "Radiologic Technologist", "Radiology Technician")),
-    "Registered Nurse": ("healthcare", ("Registered Nurse", "RN")),
-    "Dietitian": ("healthcare", ("Dietitian", "Registered Dietitian", "Clinical Dietitian", "Registered Dietitian Nutritionist")),
-    "Clinical Pharmacist": ("healthcare", ("Clinical Pharmacist",)),
-    "Pharmacist": ("healthcare", ("Pharmacist",)),
+    "Licensed Vocational Nurse": ("Healthcare", ("LVN", "Licensed Vocational Nurse")),
+    "Licensed Practical Nurse": ("Healthcare", ("LPN", "Licensed Practical Nurse")),
+    "Nursing Assistant": ("Healthcare", ("CNA", "Certified Nursing Assistant")),
+    "CT Technologist": ("Healthcare", ("CT Technologist", "CT Tech", "Computed Tomography Technologist")),
+    "Radiologic Technologist": ("Healthcare", ("Rad Tech", "Radiologic Technologist", "Radiology Technician")),
+    "Registered Nurse": ("Healthcare", ("Registered Nurse", "RN")),
+    "Dietitian": ("Healthcare", ("Dietitian", "Registered Dietitian", "Clinical Dietitian", "Registered Dietitian Nutritionist")),
+    "Clinical Pharmacist": ("Healthcare", ("Clinical Pharmacist",)),
+    "Pharmacist": ("Healthcare", ("Pharmacist",)),
     "Software Engineer": ("IT", ("Software Engineer", "Software Developer")),
     "Systems Administrator": ("IT", ("Systems Administrator", "System Administrator")),
     "Data Analyst": ("IT", ("Data Analyst",)),
-    "Medical Assistant": ("healthcare", ("Medical Assistant",)),
-    "Pharmacy Technician": ("healthcare", ("Pharmacy Technician",)),
-    "Customer Service Representative": ("non-IT", ("Customer Service Representative",)),
-    "Warehouse Associate": ("non-IT", ("Warehouse Associate",)),
-    "Administrative Assistant": ("non-IT", ("Administrative Assistant",)),
-    "Cashier": ("non-IT", ("Cashier",)),
-    "Accountant": ("non-IT", ("Accountant",)),
-    "Project Manager": ("non-IT", ("Project Manager",)),
+    "Medical Assistant": ("Healthcare", ("Medical Assistant",)),
+    "Pharmacy Technician": ("Healthcare", ("Pharmacy Technician",)),
+    "Customer Service Representative": ("Non-IT", ("Customer Service Representative",)),
+    "Warehouse Associate": ("Non-IT", ("Warehouse Associate",)),
+    "Administrative Assistant": ("Non-IT", ("Administrative Assistant",)),
+    "Cashier": ("Non-IT", ("Cashier",)),
+    "Accountant": ("Non-IT", ("Accountant",)),
+    "Project Manager": ("Non-IT", ("Project Manager",)),
 }
 SKILLS = (
     "Acute Care", "Inpatient", "ICU", "Long-Term Care", "Epic", "Cerner", "Medication Administration",
@@ -58,6 +58,7 @@ class ParsedResume(BaseModel):
     current_title: str | None = None
     previous_titles: list[str] = Field(default_factory=list)
     industry: str | None = None
+    industry_origin: str = ""
     profession: str | None = None
     specialty: str | None = None
     years_experience: int | None = None
@@ -106,6 +107,48 @@ def role_headings(lines: list[str], employment: bool = False) -> list[str]:
     return list(dict.fromkeys(roles))
 
 
+INDUSTRY_TERMS = {
+    "Healthcare": ("patient care", "medication administration", "vital signs", "acute care",
+                   "wound care", "patient assessment", "inpatient", "patient safety",
+                   "nursing", "LVN", "LPN", "RN", "CNA", "ICU", "BLS", "phlebotomy"),
+    "IT": ("network administration", "software development", "Python", "SQL", "Kubernetes",
+           "Linux", "TypeScript", "JavaScript", "AWS", "systems administration"),
+    "Non-IT": ("bookkeeping", "accounts payable", "accounts receivable", "general ledger",
+               "inventory control", "warehouse operations", "order fulfillment", "retail sales",
+               "merchandising", "cash handling", "payroll processing"),
+}
+
+
+def classify_industry(text: str, roles: list[str]) -> tuple[str | None, str]:
+    sectors = {TITLES[title][0] for title in roles}
+    if len(sectors) == 1:
+        return sectors.pop(), "Resume role headings"
+    if sectors:
+        return None, "Conflicting role headings"
+    supported = []
+    for sector, terms in INDUSTRY_TERMS.items():
+        matches = [term for term in terms if contains(text, term)]
+        if len(matches) >= 2:
+            supported.append((sector, "Resume terminology: " + ", ".join(matches)))
+    if len(supported) == 1:
+        return supported[0]
+    return None, "Conflicting industry evidence" if supported else "Insufficient industry evidence"
+
+
+def historical_industry(text: str) -> str | None:
+    """Replay the pre-separation automatic category for review, never as current evidence."""
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    sections = split_sections(lines)
+    patterns = tuple((alias, title) for title, (_, aliases) in TITLES.items()
+                     if title != "Dietitian" for alias in aliases)
+    _, titles = resume_entities("\n".join(sections["header"][:8]),
+                                "\n".join(sections.get("employment", [])), patterns)
+    if not titles:
+        mapping = {alias.casefold(): title for alias, title in patterns}
+        titles = [mapping[line.casefold()] for line in lines if line.casefold() in mapping]
+    return TITLES[titles[0]][0] if titles else None
+
+
 def parse_rules(text: str) -> ParsedResume:
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     sections = split_sections(lines)
@@ -133,6 +176,7 @@ def parse_rules(text: str) -> ParsedResume:
     jobs = role_headings(sections.get("employment", []), employment=True)
     possible = header_roles or jobs
     role = possible[0] if len(possible) == 1 else None
+    industry, origin = classify_industry(text, possible)
     years = YEARS.search(text)
     skills = [skill for skill in SKILLS if contains(text, skill)]
     specialty = next((entry for entry in ("Acute Care", "Inpatient", "ICU", "Long-Term Care")
@@ -145,7 +189,7 @@ def parse_rules(text: str) -> ParsedResume:
         state=location[2] if location else None,
         current_title=role,
         previous_titles=[title for title in jobs if role and title != role],
-        industry=TITLES[role][0] if role else None,
+        industry=industry, industry_origin=origin,
         profession=role,
         specialty=specialty,
         years_experience=int(years[1]) if years else None,

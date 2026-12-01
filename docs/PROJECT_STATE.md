@@ -42,3 +42,5 @@ Verified the launcher on Windows with Python 3.13 and Node 26. All 83 backend te
 The read-only local OneDrive DB pilot completed with 25 parsed files. A repeat scan skipped all 25 unchanged files. The signed-in pilot table was verified in Chromium. Bulk approval is off. See PILOT_REPORT.md for anonymized field coverage.
 
 Industry, profession and specialty now have separate fields in candidate and pilot views. The local field repair updated 29 existing profiles; a repeat preview reported zero changes. All 88 backend tests, frontend checks and three Chromium smoke tests passed, including five normal Search button cases on SQLite.
+
+The signed-in OneDrive desktop scope and read-only pilot were verified. Repair now evaluates industry separately, shows its source, and previews category transitions. Live changes remain pending the documented apply command. See PILOT_REPORT.md.

@@ -39,3 +39,7 @@ The pilot contained a DOC-named Open XML document and binary Word documents. The
 ## A credential appeared under Location and an industry under Profession
 
 The parser accepted arbitrary uppercase pairs as states and assigned the industry dictionary value to profession. Address parsing now validates state codes, and occupation matching uses title headings and employment entries. The existing SQLite Boolean compiler passed all five reported cases through the Search button.
+
+## Industry disappeared when no exact profession survived repair
+
+The prior migration added a nullable industry. The repair required a complete industry/title/profession tuple, clearing industry whenever the title was unresolved. Replaying the previous classifier reproduced Healthcare for a pilot record whose database and API returned null and whose list displayed Unverified. The repair now reconciles industry independently and labels reconstructed provenance.

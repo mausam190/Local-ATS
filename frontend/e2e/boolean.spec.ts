@@ -12,13 +12,13 @@ test("Search preserves Boolean conditions on the three resume fixtures", async (
   await page.getByRole("button", { name: "Candidates", exact: true }).click();
 
   for (const [name, terms] of [
-    ["Alpha", "LPN, Epic, acute care"], ["Bravo", "LVN, Cerner, acute care"],
-    ["Charlie", "Pharmacist, Epic, retail"],
+    ["Alpha", "LPN, Epic, acute care"], ["Bravo", "Licensed Vocational Nurse\nLVN, Cerner, acute care"],
+    ["Charlie", "Pharmacist\nPharmacist, Epic, retail"], ["Delta", "Accountant\nretail"],
   ]) {
     const buffer = execFileSync("python", ["-c", [
       "import sys, io", "from docx import Document", "doc = Document()",
       "for line in sys.argv[1:]: doc.add_paragraph(line)", "buffer = io.BytesIO()", "doc.save(buffer)", "sys.stdout.buffer.write(buffer.getvalue())",
-    ].join("\n"), "Applicant " + name, name + "@boolean.example.test", "Booleanville, TX", terms]);
+    ].join("\n"), "Applicant " + name, name + "@boolean.example.test", "Booleanville, TX", ...terms.split("\n")]);
     const res = await page.request.post("/api/candidates/upload", {
       headers: { Origin: new URL(baseURL).origin },
       multipart: { file: { name: name + ".docx", mimeType: "application/octet-stream", buffer } },
@@ -55,5 +55,21 @@ test("Search preserves Boolean conditions on the three resume fixtures", async (
     if (!names.length) await expect(page.getByText("No candidates match this search.")).toBeVisible();
     else await expect.poll(async () => (await rows.allTextContents()).sort()).toEqual(names);
   }
+  await page.getByLabel("Industry", {exact:true}).fill("Healthcare");
+  const search = page.getByLabel("Candidate search");
+  await search.fill('"acute care" OR retail');
+  await search.locator("..").getByRole("button", {name:"Search",exact:true}).click();
+  const rows = page.locator("tbody tr");
+  await expect(rows).toHaveCount(3);
+  await expect.poll(async () => (await rows.locator("td:first-child").allTextContents()).sort())
+    .toEqual(["Applicant Alpha","Applicant Bravo","Applicant Charlie"]);
+  for (const [name, profession] of [["Alpha","Needs review"],["Bravo","Licensed Vocational Nurse"]]) {
+    const row = rows.filter({has:page.getByRole("button",{name:"Applicant "+name,exact:true})});
+    await expect(row.locator("td").nth(1)).toHaveText("Healthcare");
+    await expect(row.locator("td").nth(2)).toHaveText(profession);
+  }
+  await page.getByRole("button",{name:"Applicant Alpha",exact:true}).click();
+  await expect(page.getByText(/Healthcare .* Needs review/)).toBeVisible();
+  await expect(page.getByText(/Industry source: Resume terminology/)).toBeVisible();
   expect(interpreted).toBe(0);
 });

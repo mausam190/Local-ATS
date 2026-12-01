@@ -32,6 +32,9 @@ def test_local_pilot_gate_and_full_resync(tmp_path: Path, monkeypatch: pytest.Mo
     with sessions.begin() as db:
         state = ImportSource(key="test", pilot_limit=1, pilot_jobs=0, bulk_approved=False)
         db.add(state)
+        (root / "empty-pilot").mkdir(exist_ok=True)
+        with pytest.raises(RuntimeError, match="no supported resume files"):
+            plan_sync(db, state, source, "empty-pilot")
         assert plan_sync(db, state, source).queued == 1
         with pytest.raises(ValueError, match="Complete the pilot"):
             approve_bulk(db, state)

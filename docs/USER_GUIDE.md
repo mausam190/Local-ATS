@@ -47,3 +47,5 @@ configured DATABASE_URL. It reads active stored resume text, updates the existin
 profiles and their search text, and preserves recruiter corrections. A candidate
 with conflicting title evidence across documents needs review. Each profile's
 Resume details section lists fields that need verification.
+
+Industry can come from supported job headings or corroborating resume terminology. A profession marked Needs review can still have an industry. Expand Advanced filters to combine Industry with a Boolean query. Open the profile to see its industry source and available classification history. Recruiter corrections take precedence.

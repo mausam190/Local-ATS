@@ -7,6 +7,7 @@ import type { Candidate, Vacancy } from "./api";
 
 interface CandidatePage { items: Candidate[]; total: number; page: number }
 interface CandidateDetail extends Candidate {
+  industry_origin: string | null;
   profile: Record<string, unknown>;
   sources: { id: string; web_url: string | null }[];
 }
@@ -102,7 +103,11 @@ export function Candidates({ initialQuery, selectedId, openCandidate, canDelete 
             {[["industry","Industry"],["profession","Profession"],["specialty","Specialty"],["city","City"],["state","State"],
               ["min_experience","Minimum years"],["skill","Skill"],["license","License"],["certification","Certification"]]
               .map(([key,label]) => <label key={key}>{label}<input name={key} defaultValue={filters[key]}
+                list={key === "industry" ? "ats-industries" : undefined}
                 type={key === "min_experience" ? "number" : "text"} /></label>)}
+            <datalist id="ats-industries">{["Healthcare", "IT", "Non-IT", "Unverified"].map(
+              item => <option key={item} value={item} />
+            )}</datalist>
             <label>Search mode<select name="mode" defaultValue={filters.mode || "keyword"}>
               <option value="keyword">Keyword and Boolean</option><option value="hybrid">Keyword and semantic</option>
             </select></label>
@@ -192,11 +197,14 @@ function CandidateProfile({id, back, canDelete}: {id: string; back: () => void; 
   return <>
     <button type="button" onClick={back}>Back to candidates</button>
     <header className="page-heading"><div><h2>{candidateName(candidate)}</h2>
-      <p>{[candidate.industry, candidate.profession, candidate.specialty, candidate.city, candidate.state].filter(Boolean).join(" · ")}</p></div>
+      <p>{[candidate.industry || "Unverified", candidate.profession || "Needs review", candidate.specialty, candidate.city, candidate.state].filter(Boolean).join(" · ")}</p></div>
       <button type="button" onClick={() => setEditing(!editing)}>{editing ? "Cancel" : "Edit profile"}</button>
     </header>
     <section className="panel">
       <h3>Contact and profile</h3>
+      {candidate.industry_origin && <p>Industry source: {candidate.industry_origin}</p>}
+      {typeof candidate.profile.previous_industry === "string" &&
+        <p>Industry history: {candidate.profile.previous_industry}</p>}
       {editing ? <form onSubmit={(event) => void save(event)}>
         <div className="form-grid">{(["name","email","phone","city","state","industry","profession","specialty"] as const)
           .map((field) => <label key={field}>{field}<input name={field} defaultValue={candidate[field] ?? ""}/></label>)}</div>

@@ -40,6 +40,8 @@ def plan_sync(db: Session, source: ImportSource, connector: ResumeConnector,
     pilot = not source.bulk_approved
     if pilot and pilot_folder and isinstance(connector, LocalFolderConnector):
         discovery = connector.discover_folder(connector.root / pilot_folder)
+        if not discovery.items:
+            raise RuntimeError("Pilot contains no supported resume files. Check folder access and sync.")
     else:
         discovery = connector.discover(None if pilot else source.cursor)
     items = discovery.items

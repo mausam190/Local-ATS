@@ -63,6 +63,8 @@ def ingest(
 
 def update_profile(candidate: Candidate, parsed: ParsedResume) -> None:
     parsed_values = parsed.model_dump()
+    if previous := candidate.profile.get("previous_industry"):
+        parsed_values["previous_industry"] = previous
     candidate.profile = parsed_values
     values = {**parsed_values, **candidate.corrections}
     for name in ("name", "email", "phone", "city", "state", "industry", "profession", "specialty",

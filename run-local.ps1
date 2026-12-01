@@ -75,7 +75,7 @@ CheckExit 'Generating session key'
 $worker = $null
 if (Test-Path .env) {
     foreach ($line in Get-Content .env) {
-        if ($line -match '^RESUME_(LOCAL_ROOT|PILOT_FOLDER)=(.+)$') {
+        if ($line -match '^RESUME_(LOCAL_ROOT|PILOT_FOLDER|SHARED_FOLDER)=(.+)$') {
             [Environment]::SetEnvironmentVariable("RESUME_" + $Matches[1], $Matches[2].Trim(), 'Process')
         }
     }
@@ -90,6 +90,23 @@ try {
     Write-Host 'Show the password in another PowerShell with: powershell -ExecutionPolicy Bypass -File .\run-local.ps1 -ShowLogin'
     Write-Host 'Press Ctrl+C to stop.'
     if ($env:RESUME_LOCAL_ROOT -and $env:RESUME_PILOT_FOLDER) {
+        if ($env:RESUME_SHARED_FOLDER) {
+            $verified = $false
+            foreach ($key in Get-ChildItem 'HKCU:\Software\SyncEngines\Providers\OneDrive' -ErrorAction SilentlyContinue) {
+                $mount = Get-ItemProperty -LiteralPath $key.PSPath
+                if ($mount.MountPoint -ne $env:RESUME_LOCAL_ROOT -or !$mount.FullRemotePath) { continue }
+                $library = [uri]$mount.UrlNamespace
+                $remote = [uri]$mount.FullRemotePath
+                $libraryPath = [uri]::UnescapeDataString($library.AbsolutePath).TrimEnd('/')
+                $path = [uri]::UnescapeDataString($remote.AbsolutePath).TrimEnd('/')
+                $verified = $remote.Scheme -eq 'https' -and $library.Authority -eq $remote.Authority -and
+                    $path -eq (($libraryPath -replace '/[^/]+$','') + '/' + $env:RESUME_SHARED_FOLDER.Trim('/'))
+                if ($verified) { break }
+            }
+            if (!$verified) {
+                throw 'Shared folder mapping unavailable. In OneDrive on the web, open the authorized Database folder and choose Add shortcut to My files. Sign in to the desktop app with the same work account and wait for sync.'
+            }
+        }
         $env:RESUME_CONNECTOR = 'local'
         $env:RESUME_SYNC_INTERVAL = '60'
         $worker = Start-Process -FilePath $python -ArgumentList '-m','app.worker','run' -WindowStyle Hidden -PassThru

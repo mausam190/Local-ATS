@@ -79,3 +79,5 @@ uvicorn app.main:app --port 8000
 
 In a separate terminal run `npm --prefix frontend run dev -- --port 8080`.
 Browser tests use this same origin. See TESTING.md for test credentials.
+
+For a Windows OneDrive shortcut, set RESUME_SHARED_FOLDER to its library-relative path in the ignored .env, in addition to RESUME_LOCAL_ROOT and RESUME_PILOT_FOLDER. The launcher compares the local mount and its full remote path in the signed-in user's OneDrive registry. If the scope cannot be verified, open the authorized folder in the SharePoint web library, choose Add shortcut to My files, and sign in to OneDrive desktop with the same work account.
