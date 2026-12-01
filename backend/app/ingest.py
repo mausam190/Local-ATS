@@ -65,7 +65,7 @@ def update_profile(candidate: Candidate, parsed: ParsedResume) -> None:
     parsed_values = parsed.model_dump()
     candidate.profile = parsed_values
     values = {**parsed_values, **candidate.corrections}
-    for name in ("name", "email", "phone", "city", "state", "profession", "specialty",
+    for name in ("name", "email", "phone", "city", "state", "industry", "profession", "specialty",
                  "years_experience"):
         setattr(candidate, name, values[name])
 

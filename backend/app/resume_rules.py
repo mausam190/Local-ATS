@@ -3,6 +3,7 @@ import re
 from pydantic import BaseModel, Field
 
 from app.resume_nlp import resume_entities
+from app.states import STATE_CODES
 
 EMAIL = re.compile(r"\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b")
 PHONE = re.compile(r"(?<!\d)(?:\+1[ .-]?)?(?:\(\d{3}\)|\d{3})[ .-]?\d{3}[ .-]?\d{4}(?!\d)")
@@ -17,6 +18,7 @@ TITLES = {
     "CT Technologist": ("healthcare", ("CT Technologist", "CT Tech", "Computed Tomography Technologist")),
     "Radiologic Technologist": ("healthcare", ("Rad Tech", "Radiologic Technologist", "Radiology Technician")),
     "Registered Nurse": ("healthcare", ("Registered Nurse", "RN")),
+    "Dietitian": ("healthcare", ("Dietitian", "Registered Dietitian", "Clinical Dietitian", "Registered Dietitian Nutritionist")),
     "Clinical Pharmacist": ("healthcare", ("Clinical Pharmacist",)),
     "Pharmacist": ("healthcare", ("Pharmacist",)),
     "Software Engineer": ("IT", ("Software Engineer", "Software Developer")),
@@ -55,6 +57,7 @@ class ParsedResume(BaseModel):
     state: str | None = None
     current_title: str | None = None
     previous_titles: list[str] = Field(default_factory=list)
+    industry: str | None = None
     profession: str | None = None
     specialty: str | None = None
     years_experience: int | None = None
@@ -86,12 +89,29 @@ def split_sections(lines: list[str]) -> dict[str, list[str]]:
     return sections
 
 
+def role_headings(lines: list[str], employment: bool = False) -> list[str]:
+    aliases = {alias.casefold(): title for title, (_, names) in TITLES.items() for alias in names}
+    roles = []
+    for line in lines:
+        heading = re.split(r"\s+(?:[-|@\u2013\u2014]|at)\s+|\t", line, maxsplit=1, flags=re.IGNORECASE)[0]
+        label = re.match(r"^(?:job title|position|role|title):\s*(.+)$", heading, re.IGNORECASE)
+        value = (label[1] if label else heading).strip()
+        # A dated employment entry can contain parallel roles separated by a slash.
+        dated = employment and bool(re.search(r"\b(?:19|20)\d{2}\b", line))
+        entries = value.split("/") if dated else [value]
+        for entry in entries:
+            alias = entry.strip().casefold()
+            if alias in aliases and (len(alias) > 3 or label or dated):
+                roles.append(aliases[alias])
+    return list(dict.fromkeys(roles))
+
+
 def parse_rules(text: str) -> ParsedResume:
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     sections = split_sections(lines)
     email = EMAIL.search(text)
     phone = PHONE.search(text)
-    header_names = [re.split(r"\s*[|\u2022]\s*|,\s*(?:LVN|RN|LPN|CNA|BSN)\b", line, maxsplit=1,
+    header_names = [re.split(r"\s*[|\u2022]\s*|,\s*(?:LVN|RN|LPN|CNA|BSN|RD|RDN)\b", line, maxsplit=1,
                              flags=re.IGNORECASE)[0].strip() for line in sections["header"][:4]]
     header_names = [EMAIL.split(PHONE.split(line)[0])[0].strip(" :-") for line in header_names]
     candidate_name = next((line for line in header_names
@@ -101,17 +121,18 @@ def parse_rules(text: str) -> ParsedResume:
                            and line.lower() not in {"professional summary", "curriculum vitae", "summary of qualifications",
                                                      "contact information", "work experience", "professional experience"}), None)
     location = next((match for line in sections["header"][:10]
-                     if (match := CITY_STATE.fullmatch(line))), None)
+                     if (match := CITY_STATE.fullmatch(line)) and match[2] in STATE_CODES
+                     and match[1] != candidate_name and match[1].upper() not in LICENSES), None)
     patterns = tuple((alias, title) for title, (_, aliases) in TITLES.items() for alias in aliases)
-    entity_name, titles = resume_entities(
+    entity_name, _ = resume_entities(
         "\n".join(sections["header"][:8]), "\n".join(sections.get("employment", [])), patterns
     )
     if candidate_name is None and entity_name is not None and NAME.fullmatch(entity_name):
         candidate_name = entity_name
-    if not titles:
-        exact_titles = {alias.casefold(): title for alias, title in patterns}
-        titles = list(dict.fromkeys(exact_titles[line.casefold()] for line in lines
-                                    if line.casefold() in exact_titles))
+    header_roles = role_headings(sections["header"][:10])
+    jobs = role_headings(sections.get("employment", []), employment=True)
+    possible = header_roles or jobs
+    role = possible[0] if len(possible) == 1 else None
     years = YEARS.search(text)
     skills = [skill for skill in SKILLS if contains(text, skill)]
     specialty = next((entry for entry in ("Acute Care", "Inpatient", "ICU", "Long-Term Care")
@@ -122,9 +143,10 @@ def parse_rules(text: str) -> ParsedResume:
         phone=re.sub(r"\D", "", phone.group())[-10:] if phone else None,
         city=location[1] if location else None,
         state=location[2] if location else None,
-        current_title=titles[0] if titles else None,
-        previous_titles=titles[1:],
-        profession=TITLES[titles[0]][0] if titles else None,
+        current_title=role,
+        previous_titles=[title for title in jobs if role and title != role],
+        industry=TITLES[role][0] if role else None,
+        profession=role,
         specialty=specialty,
         years_experience=int(years[1]) if years else None,
         employment=sections.get("employment", []),

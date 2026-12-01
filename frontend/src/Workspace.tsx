@@ -70,7 +70,7 @@ function Shell({account, logout, pending}: {account: Account; logout: () => void
 function ImportStatus() {
   const status = useQuery({queryKey:["imports"],queryFn:() => api<Record<string,number>>("/imports/status"),refetchInterval:5000});
   const sources = useQuery({queryKey:["importSources"],queryFn:() =>
-    api<{key:string;pilot_limit:number;pilot_jobs:number;bulk_approved:boolean;ready:boolean;folder:string|null;counts:Record<string,number>;candidates:{name:string|null;email:string|null;phone:string|null;location:string;profession:string|null;specialty:string|null;licenses:string[];years:number|null;uncertain:string[]}[]}[]>("/imports/sources"),refetchInterval:5000});
+    api<{key:string;pilot_limit:number;pilot_jobs:number;bulk_approved:boolean;ready:boolean;folder:string|null;counts:Record<string,number>;candidates:{name:string|null;email:string|null;phone:string|null;location:string;industry:string|null;profession:string|null;specialty:string|null;licenses:string[];years:number|null;uncertain:string[]}[]}[]>("/imports/sources"),refetchInterval:5000});
   const failures = useQuery({queryKey:["importFailures"],queryFn:() =>
     api<{id:string;document:string;error:string}[]>("/imports/failures"),refetchInterval:5000});
   const [message,setMessage] = useState("");
@@ -105,8 +105,8 @@ function ImportStatus() {
           max={Math.max(1,Object.values(source.counts).reduce((a,b)=>a+b,0))}/></label>
         <p>{source.counts.done ?? 0} parsed, {source.counts.failed ?? 0} failed</p>
         {!!source.candidates.length && <details><summary>Pilot candidates ({source.candidates.length})</summary>
-        <div style={{overflowX:"auto"}}><table><thead><tr>{["Name","Email","Phone","Location","Profession","Specialty","Licenses","Years","Needs verification"].map(t=><th key={t}>{t}</th>)}</tr></thead>
-        <tbody>{source.candidates.map((c,i)=><tr key={i}>{[c.name,c.email,c.phone,c.location,c.profession,c.specialty,c.licenses.join(", "),c.years,c.uncertain.join(", ")].map((v,j)=><td key={j}>{v ?? "Unverified"}</td>)}</tr>)}</tbody></table></div></details>}
+        <div style={{overflowX:"auto"}}><table><thead><tr>{["Name","Email","Phone","Location","Industry","Profession","Specialty","Licenses","Years","Needs verification"].map(t=><th key={t}>{t}</th>)}</tr></thead>
+        <tbody>{source.candidates.map((c,i)=><tr key={i}>{[c.name,c.email,c.phone,c.location,c.industry,c.profession,c.specialty,c.licenses.join(", "),c.years,c.uncertain.join(", ")].map((v,j)=><td key={j}>{v ?? "Unverified"}</td>)}</tr>)}</tbody></table></div></details>}
       </div>
     </div>)}
     {failures.data?.map((item) => <div className="list-row" key={item.id}>

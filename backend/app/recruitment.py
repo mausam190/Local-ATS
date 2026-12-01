@@ -31,6 +31,7 @@ class Candidate(Base):
     phone: Mapped[str | None] = mapped_column(String(40), index=True)
     city: Mapped[str | None] = mapped_column(String(120))
     state: Mapped[str | None] = mapped_column(String(100), index=True)
+    industry: Mapped[str | None] = mapped_column(String(120), index=True)
     profession: Mapped[str | None] = mapped_column(String(120), index=True)
     specialty: Mapped[str | None] = mapped_column(String(120))
     years_experience: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))

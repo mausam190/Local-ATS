@@ -31,7 +31,7 @@ def test_contact_and_credential_headers() -> None:
     assert (parsed.name, parsed.phone, parsed.licenses) == ("Taylor Example", "2025550100", ["LVN"])
     parsed = parse_rules("Taylor Example | demo@example.test\nCT Tech")
     assert parsed.name == "Taylor Example" and parsed.current_title == "CT Technologist"
-    assert parse_rules("Taylor Example\nRad Tech").profession == "healthcare"
+    assert parse_rules("Taylor Example\nRad Tech").profession == "Radiologic Technologist"
     assert parse_rules("Taylor Example\nCNA, TX").licenses == ["CNA"]
     assert parse_rules("Taylor Example demo@example.test\nRN, TX").licenses == ["RN"]
-    assert parse_rules("Taylor Example\nPosition\nAdministrative Assistant").profession == "non-IT"
+    assert parse_rules("Taylor Example\nPosition\nAdministrative Assistant").industry == "non-IT"

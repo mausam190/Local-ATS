@@ -99,7 +99,7 @@ export function Candidates({ initialQuery, selectedId, openCandidate, canDelete 
         <details open={Object.keys(filters).length > 0}>
           <summary>Advanced filters</summary>
           <div className="form-grid">
-            {[["profession","Profession"],["specialty","Specialty"],["city","City"],["state","State"],
+            {[["industry","Industry"],["profession","Profession"],["specialty","Specialty"],["city","City"],["state","State"],
               ["min_experience","Minimum years"],["skill","Skill"],["license","License"],["certification","Certification"]]
               .map(([key,label]) => <label key={key}>{label}<input name={key} defaultValue={filters[key]}
                 type={key === "min_experience" ? "number" : "text"} /></label>)}
@@ -131,10 +131,10 @@ export function Candidates({ initialQuery, selectedId, openCandidate, canDelete 
       {result.isError && <p role="alert">{result.error.message}</p>}
       {result.data?.items.length === 0 && <p className="empty">No candidates match this search.</p>}
       {result.data && result.data.items.length > 0 && <>
-        <div className="table-wrap"><table><thead><tr><th>Name</th><th>Profession</th><th>Specialty</th><th>Location</th><th>Experience</th></tr></thead>
+        <div className="table-wrap"><table><thead><tr><th>Name</th><th>Industry</th><th>Profession</th><th>Specialty</th><th>Location</th><th>Experience</th></tr></thead>
           <tbody>{result.data.items.map((candidate) => <tr key={candidate.id}>
             <td><button className="link" type="button" onClick={() => openCandidate(candidate.id)}>{candidateName(candidate)}</button></td>
-            <td>{candidate.profession || "—"}</td><td>{candidate.specialty || "—"}</td>
+            <td>{candidate.industry || "Unverified"}</td><td>{candidate.profession || "Needs review"}</td><td>{candidate.specialty || "—"}</td>
             <td>{[candidate.city,candidate.state].filter(Boolean).join(", ") || "—"}</td>
             <td>{candidate.years_experience == null ? "—" : candidate.years_experience + " years"}</td>
           </tr>)}</tbody></table></div>
@@ -162,7 +162,10 @@ function CandidateProfile({id, back, canDelete}: {id: string; back: () => void; 
     event.preventDefault();
     try {
       await api<Candidate>("/candidates/" + id, {
-        method:"PATCH", body:JSON.stringify(Object.fromEntries(new FormData(event.currentTarget))),
+        method:"PATCH", body:JSON.stringify(Object.fromEntries(
+          Array.from(new FormData(event.currentTarget)).filter(([key,value]) =>
+            value !== (candidate?.[key as keyof Candidate] ?? ""))
+        )),
       });
       setEditing(false);
       await detail.refetch();
@@ -189,13 +192,13 @@ function CandidateProfile({id, back, canDelete}: {id: string; back: () => void; 
   return <>
     <button type="button" onClick={back}>Back to candidates</button>
     <header className="page-heading"><div><h2>{candidateName(candidate)}</h2>
-      <p>{[candidate.profession, candidate.specialty, candidate.city, candidate.state].filter(Boolean).join(" · ")}</p></div>
+      <p>{[candidate.industry, candidate.profession, candidate.specialty, candidate.city, candidate.state].filter(Boolean).join(" · ")}</p></div>
       <button type="button" onClick={() => setEditing(!editing)}>{editing ? "Cancel" : "Edit profile"}</button>
     </header>
     <section className="panel">
       <h3>Contact and profile</h3>
       {editing ? <form onSubmit={(event) => void save(event)}>
-        <div className="form-grid">{(["name","email","phone","city","state","profession","specialty"] as const)
+        <div className="form-grid">{(["name","email","phone","city","state","industry","profession","specialty"] as const)
           .map((field) => <label key={field}>{field}<input name={field} defaultValue={candidate[field] ?? ""}/></label>)}</div>
         <button className="primary">Save changes</button>
       </form> : <dl><dt>Email</dt><dd>{candidate.email || "Unverified"}</dd><dt>Phone</dt><dd>{candidate.phone || "Unverified"}</dd></dl>}

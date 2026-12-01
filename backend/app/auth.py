@@ -310,7 +310,7 @@ def create_auth_router(
                                jobs, WorkItem.status == "running").limit(1)),
                            "candidates": [{"name": c.name, "email": c.email, "phone": c.phone,
                               "location": ", ".join(x for x in (c.city, c.state) if x),
-                              "profession": c.profile.get("current_title") or c.profession,
+                              "industry": c.industry, "profession": c.profession,
                               "specialty": c.specialty, "licenses": c.profile.get("licenses", []),
                               "years": c.years_experience, "uncertain": c.profile.get("uncertain", [])}
                               for c in candidates]})

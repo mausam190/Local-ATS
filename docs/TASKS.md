@@ -19,3 +19,5 @@
 - [x] Add native Windows SQLite demo launcher, migrations, synthetic candidates and persistent admin login.
 
 - [x] Run the DB-only local synced folder pilot, verify the review table and unchanged-file skip, and publish anonymized counts. Further folders await explicit admin approval.
+
+- [x] Correct title and location mapping, migrate and repair retained profiles, and verify normal Boolean search end to end on Windows/SQLite.

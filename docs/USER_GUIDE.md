@@ -31,3 +31,19 @@ candidate search. Select **Approve bulk import** for the reviewed source in
 **Administration**, or run `python -m app.worker approve-bulk` in the configured
 worker environment and authenticate as an administrator. The application
 records approval in the audit log.
+
+## Repair imported candidate fields on Windows
+
+After starting the updated local ATS to migrate the database, open PowerShell in the
+project directory. Preview the change count, then apply it:
+
+```powershell
+.\.venv\Scripts\python.exe -m app.repair_profiles
+.\.venv\Scripts\python.exe -m app.repair_profiles --apply
+```
+
+The command defaults to the local SQLite database and honors an explicitly
+configured DATABASE_URL. It reads active stored resume text, updates the existing
+profiles and their search text, and preserves recruiter corrections. A candidate
+with conflicting title evidence across documents needs review. Each profile's
+Resume details section lists fields that need verification.

@@ -22,6 +22,7 @@ class CandidateEdit(BaseModel):
     phone: str | None = Field(default=None, max_length=40)
     city: str | None = Field(default=None, max_length=120)
     state: str | None = Field(default=None, max_length=100)
+    industry: str | None = Field(default=None, max_length=120)
     profession: str | None = Field(default=None, max_length=120)
     specialty: str | None = Field(default=None, max_length=120)
     years_experience: int | None = Field(default=None, ge=0, le=99)
@@ -51,7 +52,7 @@ def refresh_search_text(db: Session, candidate: Candidate) -> None:
     )
     profile = candidate_summary(candidate)
     heading = "\n".join(str(profile[key]) for key in (
-        "name", "city", "state", "profession", "specialty"
+        "name", "city", "state", "industry", "profession", "specialty"
     ) if profile[key] is not None)
     candidate.search_text = "\n".join([heading, *(text for text in raw if text)])[:150000]
 
@@ -71,6 +72,7 @@ def create_candidate_router(
         db: Annotated[Session, db_dep],
         account: Annotated[Account, account_dep],
         q: Annotated[str, Query(max_length=1024)] = "",
+        industry: str | None = None,
         profession: str | None = None,
         specialty: str | None = None,
         city: str | None = None,
@@ -88,7 +90,7 @@ def create_candidate_router(
         text = Candidate.search_text.__clause_element__()
         postgres = db.get_bind().dialect.name == "postgresql"
         vector = func.to_tsvector(literal_column("'simple'::regconfig"), text)
-        for column, expected in ((Candidate.profession, profession),
+        for column, expected in ((Candidate.industry, industry), (Candidate.profession, profession),
                                  (Candidate.specialty, specialty),
                                  (Candidate.city, city), (Candidate.state, state)):
             if expected:

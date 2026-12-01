@@ -14,6 +14,7 @@ export async function api<T>(path: string, options?: RequestInit): Promise<T> {
 export interface Candidate {
   id: string;
   name: string | null;
+  industry: string | null;
   profession: string | null;
   specialty: string | null;
   city: string | null;

@@ -35,3 +35,7 @@ Discovery discarded unsupported filenames, leaving an earlier supported revision
 ## Word file format disagreed with extension
 
 The pilot contained a DOC-named Open XML document and binary Word documents. The extractor now checks the ZIP signature before choosing a Word parser. A synthetic DOCX with a DOC extension covers the mismatch.
+
+## A credential appeared under Location and an industry under Profession
+
+The parser accepted arbitrary uppercase pairs as states and assigned the industry dictionary value to profession. Address parsing now validates state codes, and occupation matching uses title headings and employment entries. The existing SQLite Boolean compiler passed all five reported cases through the Search button.
