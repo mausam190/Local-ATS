@@ -39,6 +39,14 @@ test("admin signs in and signs out", async ({ page }) => {
   });
   await page.getByRole("button", { name: "Upload resume" }).click();
   await expect(page.getByRole("heading", { name: candidate })).toBeVisible();
+  const resume = page.getByRole("article", {name: "Candidate resume"});
+  await expect(resume.getByRole("heading", {name: candidate})).toBeVisible();
+  await resume.getByText("Full extracted resume text").click();
+  await expect(resume.locator("pre")).toContainText("Inpatient Acute Care Epic");
+  await page.setViewportSize({width: 390, height: 844});
+  const width = await resume.boundingBox();
+  expect(width && width.x + width.width).toBeLessThanOrEqual(391);
+  await page.setViewportSize({width: 1280, height: 800});
   await page.getByLabel("Job opening").selectOption({ label: title });
   await page.getByRole("button", { name: "Add to pipeline" }).click();
   await expect(page.getByText("Candidate added to the job.")).toBeVisible();

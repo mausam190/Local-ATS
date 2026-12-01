@@ -109,6 +109,9 @@ def test_recruiting_flow_and_confidential_fields(
     })
     assert response.status_code == 201, response.text
     candidate_id = response.json()["candidate_id"]
+    detail_path = f"/api/candidates/{candidate_id}"
+    assert "text" not in client.get(detail_path).json()["sources"][0]
+    assert "Epic" in client.get(detail_path, params={"include_resume_text": True}).json()["sources"][0]["text"]
     boolean = '("Pharmacist" OR "Clinical Pharmacist") AND ("Inpatient" OR "Acute Care") AND "Epic"'
     assert client.get("/api/candidates", params={"q": boolean}).json()["total"] == 1
     assert client.get("/api/candidates", params={"q": "("}).status_code == 422

@@ -153,12 +153,52 @@ export function Candidates({ initialQuery, selectedId, openCandidate, canDelete 
   </>;
 }
 
+function resumeLines(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((line): line is string =>
+    typeof line === "string" && line.trim().length > 0) : [];
+}
+
+function fieldLabel(field: string) {
+  const words = field.replaceAll("_", " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+const dateRange = /^(?:[A-Za-z]{3,9}\s+)?(?:19|20)\d{2}\s*(?:to|[-\u2013\u2014])/i;
+
+function experienceLineStyle(lines: string[], index: number) {
+  if (dateRange.test(lines[index])) return "resume-date";
+  const compactHeading = lines[index].length < 75 && !/[.!?]$/.test(lines[index]);
+  if (compactHeading && dateRange.test(lines[index + 2] ?? "") &&
+      /\s[-\u2013\u2014]\s|,\s*[A-Z]{2}\b/.test(lines[index + 1])) return "resume-role";
+  return undefined;
+}
+
+function ResumeSections({profile}: {profile: Record<string, unknown>}) {
+  const sections = [
+    ["employment", "Work experience"], ["education", "Education"], ["skills", "Skills"],
+    ["licenses", "Licenses"], ["certifications", "Certifications"], ["software", "Software"],
+  ].map(([key, title]) => ({key, title, lines: resumeLines(profile[key])}))
+    .filter(section => section.lines.length);
+  return sections.length ? sections.map(({key,title,lines}) => <section className="resume-section" key={key}>
+    <h3>{title}</h3>
+    {key === "employment" || key === "education"
+      ? lines.map((line,i) => <p key={i} className={key === "employment" ? experienceLineStyle(lines,i) : undefined}>{line}</p>)
+      : <ul className="resume-terms">{lines.map((line,i) => <li key={i}>{line}</li>)}</ul>}
+  </section>) : <p className="resume-section subtle">No structured resume sections are available. Check the extracted text below.</p>;
+}
+
 function CandidateProfile({id, back, canDelete}: {id: string; back: () => void; canDelete: boolean}) {
   const detail = useQuery({queryKey: ["candidate",id], queryFn: () => api<CandidateDetail>("/candidates/" + id)});
   const jobs = useQuery({queryKey: ["jobs"], queryFn: () => api<Vacancy[]>("/jobs")});
   const [feedback, setFeedback] = useState("");
   const [editing, setEditing] = useState(false);
   const [jobId, setJobId] = useState("");
+  const [showText, setShowText] = useState(false);
+  const fullText = useQuery({
+    queryKey: ["candidateResumeText", id], enabled: showText,
+    queryFn: () => api<{sources: {id:string; text: string | null}[]}>(
+      "/candidates/" + id + "?include_resume_text=true"),
+  });
   const candidate = detail.data;
   if (!candidate) return <><button type="button" onClick={back}>Back to candidates</button>
     <p role="status">{detail.isError ? detail.error.message : "Loading candidate…"}</p></>;
@@ -194,22 +234,45 @@ function CandidateProfile({id, back, canDelete}: {id: string; back: () => void; 
     } catch (error) { setFeedback((error as Error).message); }
   }
 
-  return <>
-    <button type="button" onClick={back}>Back to candidates</button>
-    <header className="page-heading"><div><h2>{candidateName(candidate)}</h2>
-      <p>{[candidate.industry || "Unverified", candidate.profession || "Needs review", candidate.specialty, candidate.city, candidate.state].filter(Boolean).join(" · ")}</p></div>
-      <button type="button" onClick={() => setEditing(!editing)}>{editing ? "Cancel" : "Edit profile"}</button>
-    </header>
-    <section className="panel">
-      <h3>Contact and profile</h3>
-      {candidate.industry_origin && <p>Industry source: {candidate.industry_origin}</p>}
-      {typeof candidate.profile.previous_industry === "string" &&
-        <p>Industry history: {candidate.profile.previous_industry}</p>}
-      {editing ? <form onSubmit={(event) => void save(event)}>
-        <div className="form-grid">{(["name","email","phone","city","state","industry","profession","specialty"] as const)
-          .map((field) => <label key={field}>{field}<input name={field} defaultValue={candidate[field] ?? ""}/></label>)}</div>
-        <button className="primary">Save changes</button>
-      </form> : <dl><dt>Email</dt><dd>{candidate.email || "Unverified"}</dd><dt>Phone</dt><dd>{candidate.phone || "Unverified"}</dd></dl>}
+  const location = [candidate.city, candidate.state].filter(Boolean).join(", ");
+  const review = resumeLines(candidate.profile.uncertain).filter(key =>
+    key !== "uncertain" && key !== "industry_origin");
+  return <div className="candidate-document">
+    <div className="resume-toolbar"><button type="button" onClick={back}>Back to candidates</button>
+      <button type="button" onClick={() => setEditing(!editing)}>{editing ? "Cancel" : "Edit profile"}</button></div>
+    {editing && <form className="panel" onSubmit={save}><h3>Edit candidate</h3>
+      <div className="form-grid">{(["name","email","phone","city","state","industry","profession","specialty"] as const)
+        .map(field => <label key={field}>{fieldLabel(field)}<input name={field} defaultValue={candidate[field] ?? ""}/></label>)}</div>
+      <button className="primary">Save changes</button>
+    </form>}
+    <div className="resume-layout"><article className="resume-paper" aria-label="Candidate resume">
+      <header className="resume-masthead"><h2>{candidateName(candidate)}</h2>
+        {candidate.profession && <p className="resume-title">{candidate.profession}</p>}
+        <address>{location && <span>{location}</span>}
+          {candidate.email && <a href={"mailto:"+candidate.email}>{candidate.email}</a>}
+          {candidate.phone && <a href={"tel:"+candidate.phone}>{candidate.phone.replace(/^(\d{3})(\d{3})(\d{4})$/, "($1) $2-$3")}</a>}
+        </address>
+        {candidate.years_experience != null && <p>{candidate.years_experience} years of experience</p>}
+      </header>
+      <ResumeSections profile={candidate.profile} />
+      <details className="resume-original" onToggle={event => setShowText(event.currentTarget.open)}>
+        <summary>Full extracted resume text</summary>
+        {showText && (fullText.isPending ? <p>Loading resume text...</p> :
+          fullText.isError ? <p role="alert">{fullText.error.message}</p> :
+          fullText.data.sources.some(source => source.text) ? fullText.data.sources.filter(source => source.text).map((source,i,all) =>
+            <section key={source.id}>{all.length > 1 && <h4>Document {i+1}</h4>}<pre>{source.text}</pre></section>)
+          : <p>No extracted text is available for this candidate.</p>)}
+      </details>
+      {candidate.sources.filter(source => source.web_url?.startsWith("https://")).map((source,i,all) =>
+        <p key={source.id}><a href={source.web_url!} target="_blank" rel="noreferrer">Open original resume{all.length > 1 && " "+(i+1)}</a></p>)}
+    </article><aside aria-label="Recruiter tools">
+      <section className="panel"><h3>Recruiter review</h3>
+        <p>{[candidate.industry || "Unverified", candidate.profession || "Needs review", candidate.specialty].filter(Boolean).join(" \u00b7 ")}</p>
+        {candidate.industry_origin && <p className="subtle">Industry source: {candidate.industry_origin}</p>}
+        {typeof candidate.profile.previous_industry === "string" && <p>Industry history: {candidate.profile.previous_industry}</p>}
+        {review.length > 0 && <details><summary>Fields to verify ({review.length})</summary>
+          <ul className="review-fields">{review.map(key => <li key={key}>{fieldLabel(key)}</li>)}</ul></details>}
+      </section><section className="panel"><h3>Recruitment actions</h3>
       <div className="search-row">
         <select aria-label="Job opening" value={jobId} onChange={(event) => setJobId(event.target.value)}><option value="">Select a job</option>
           {jobs.data?.map((job) => <option key={job.id} value={job.id}>{job.title}</option>)}</select>
@@ -218,15 +281,7 @@ function CandidateProfile({id, back, canDelete}: {id: string; back: () => void; 
       {canDelete && <button onClick={() => void removeCandidate()}>Delete candidate</button>}
       {feedback && <p role="status">{feedback}</p>}
     </section>
-    <section className="panel"><h3>Resume details</h3>
-      <div className="form-grid">{Object.entries(candidate.profile).filter(([key]) =>
-        ["employment","education","skills","certifications","licenses","software","uncertain"].includes(key)).map(([key,value]) =>
-          <div key={key}><h4>{key === "uncertain" ? "Needs verification" : key}</h4>
-            {Array.isArray(value) && value.length ? <ul>{value.map((entry,index) => <li key={index}>{String(entry)}</li>)}</ul>
-              : <p className="subtle">Unverified</p>}</div>)}</div>
-      {candidate.sources.filter((source) => source.web_url?.startsWith("https://")).map((source) =>
-        <p key={source.id}><a href={source.web_url!} target="_blank" rel="noreferrer">Open original resume</a></p>)}
-    </section>
+    </aside></div>
     <CandidateActivity id={id} />
-  </>;
+  </div>;
 }

@@ -44,3 +44,5 @@ The read-only local OneDrive DB pilot completed with 25 parsed files. A repeat s
 Industry, profession and specialty now have separate fields in candidate and pilot views. The local field repair updated 29 existing profiles; a repeat preview reported zero changes. All 88 backend tests, frontend checks and three Chromium smoke tests passed, including five normal Search button cases on SQLite.
 
 The signed-in OneDrive desktop scope and read-only pilot were verified. Repair now evaluates industry separately, shows its source, and previews category transitions. Live changes remain pending the documented apply command. See PILOT_REPORT.md.
+
+Candidate profiles display a responsive resume sheet with full-width experience and education, contact links, skills, and on-demand extracted text. Recruiter actions and uncertainty are separate. Desktop and mobile Chromium checks passed using synthetic data.

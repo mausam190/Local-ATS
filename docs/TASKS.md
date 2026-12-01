@@ -23,3 +23,5 @@
 - [x] Correct title and location mapping, migrate and repair retained profiles, and verify normal Boolean search end to end on Windows/SQLite.
 
 - [x] Verify the shared folder through Windows OneDrive, repeat its restricted pilot, and test independent industry classification and filtered Boolean search.
+
+- [x] Replace the compressed candidate detail grid with a readable resume and verify source text on demand.

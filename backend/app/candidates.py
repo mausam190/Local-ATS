@@ -149,15 +149,18 @@ def create_candidate_router(
     @router.get("/candidates/{candidate_id}")
     def detail(
         candidate_id: UUID, db: Annotated[Session, db_dep], account: Annotated[Account, account_dep],
+        include_resume_text: bool = False,
     ) -> dict[str, Any]:
         candidate = get_candidate(db, candidate_id)
         sources = db.scalars(select(SourceFile).where(
-            SourceFile.candidate_id == candidate_id, SourceFile.deleted_at.is_(None)
-        ))
+            SourceFile.candidate_id == candidate_id, SourceFile.deleted_at.is_(None),
+            SourceFile.suppressed.is_(False)
+        ).order_by(SourceFile.id))
         return {**candidate_summary(candidate), "profile": candidate.profile,
                 "industry_origin": ("Recruiter correction" if "industry" in candidate.corrections
                                     else candidate.profile.get("industry_origin")),
-                "sources": [{"id": source.id, "web_url": source.original_url} for source in sources]}
+                "sources": [{"id": source.id, "web_url": source.original_url,
+                             **({"text": source.extracted_text} if include_resume_text else {})} for source in sources]}
 
     @router.patch("/candidates/{candidate_id}", dependencies=write_guard)
     def edit(
