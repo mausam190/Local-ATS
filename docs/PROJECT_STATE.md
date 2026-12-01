@@ -33,3 +33,5 @@ startup, TESTING.md for reproduction, and TASKS.md for remaining gates.
 The Windows environment lacks a working container engine. Rancher Desktop's
 WSL dependency failed installation because administrator rights are required.
 Native Uvicorn and Vite plus SQLite and PGlite were used for local verification.
+
+OneDrive delta discovery now handles a PDF or DOCX renamed to an unsupported extension. A synthetic Graph regression checks both a paginated initial snapshot and an incremental change. Live account acceptance remains pending.

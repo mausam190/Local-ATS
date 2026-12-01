@@ -13,3 +13,5 @@
 - [x] 10. Responsive frontend, dark mode and loading, error and empty states
 - [~] 11. Security tests, retention and encrypted backup tooling. Production transport, disk encryption and a restore drill are pending.
 - [~] 12. Synthetic fixtures, scale benchmarks, pilot and handover. Installation and user documentation are present. The authorized OneDrive pilot, native host validation, and production deployment require organization access.
+
+- [x] 3a. Handle supported-to-unsupported file renames during OneDrive delta sync and verify paginated discovery with synthetic Graph responses.

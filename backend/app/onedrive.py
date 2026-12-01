@@ -55,9 +55,11 @@ class OneDriveConnector:
             self.require_success(response)
             payload = response.json()
             for raw in payload["value"]:
-                item = self.resume_item(raw)
+                item = self.resume_item(raw, track_renames=not snapshot)
                 if item is not None:
                     known[item.item_id] = item
+                else:
+                    known.pop(str(raw["id"]), None)
             final_cursor = payload.get("@odata.deltaLink")
             url = payload.get("@odata.nextLink")
         if not final_cursor:
@@ -83,13 +85,18 @@ class OneDriveConnector:
         return Discovery(tuple(discovered), None, True)
 
     @staticmethod
-    def resume_item(raw: dict[str, Any]) -> ResumeItem | None:
+    def resume_item(raw: dict[str, Any], *, track_renames: bool = False) -> ResumeItem | None:
         item_id = str(raw["id"])
         name = str(raw.get("name", ""))
         version = str(raw.get("cTag") or raw.get("eTag") or raw.get("lastModifiedDateTime") or "")
         deleted = "deleted" in raw
-        if not deleted and ("file" not in raw or not supported(name)):
-            return None
+        if not deleted:
+            if "file" not in raw:
+                return None
+            if not supported(name):
+                if not track_renames:
+                    return None
+                deleted = True
         url = raw.get("webUrl")
         return ResumeItem(item_id, name, version, url if isinstance(url, str) else None, deleted)
 

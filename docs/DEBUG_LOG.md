@@ -27,3 +27,7 @@ Installing the container runtime failed on its WSL dependency because the
 installer required administrator privileges. Direct server tests and a
 temporary PGlite instance covered application flows and PostgreSQL SQL.
 GitHub Actions config includes the native Compose smoke for a Linux runner.
+
+## Renamed OneDrive resume remained active
+
+Discovery discarded unsupported filenames, leaving an earlier supported revision active. Incremental discovery now emits a removal by item ID, and initial snapshots discard superseded entries across pages.

@@ -68,6 +68,28 @@ def test_graph_delta_tracks_latest_versions_and_deletions() -> None:
         assert not incremental.complete_snapshot and incremental.items[0].deleted
 
 
+def test_graph_rename_out_of_supported_formats() -> None:
+    base = f"{GRAPH}/drives/d/items/f/delta"
+
+    def graph(request: httpx.Request) -> httpx.Response:
+        if str(request.url) == base:
+            return httpx.Response(200, json={
+                "value": [{"id": "a", "name": "resume.pdf", "file": {}}],
+                "@odata.nextLink": base + "?page=2",
+            })
+        return httpx.Response(200, json={
+            "value": [{"id": "a", "name": "archive.txt", "file": {}}],
+            "@odata.deltaLink": base + "?cursor=1",
+        })
+
+    with httpx.Client(transport=httpx.MockTransport(graph)) as client:
+        source = OneDriveConnector(client, lambda: "synthetic", "d", "f")
+        snapshot = source.discover()
+        assert snapshot.items == ()
+        renamed, = source.discover(snapshot.cursor).items
+        assert renamed.item_id == "a" and renamed.deleted
+
+
 def test_graph_download_redirect_does_not_forward_bearer_token() -> None:
     def graph(request: httpx.Request) -> httpx.Response:
         if request.url.host == "graph.microsoft.com":
