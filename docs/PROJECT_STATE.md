@@ -1,5 +1,35 @@
 # Project state
 
-Phase 0 is in progress. The full PRD, stack instructions and build brief were reviewed. The initial project structure, health endpoint and automated check entry points are being established.
+The ATS source is implemented and runnable on a local development host. The
+deployment and data-owner acceptance steps remain open. Use INSTALL.md for
+startup, TESTING.md for reproduction, and TASKS.md for remaining gates.
 
-Next, verify the scaffold on the available host tools, then implement authentication and audit logging. See TASKS.md for the remaining phases. Git, Docker, Node and Make were absent from the initial shell PATH. Python 3.13 was available.
+## Verified locally
+
+- Authentication, admin/recruiter permissions, password reset and candidate
+  retention tests with a disposable database.
+- Live Chromium flow through login, PDF upload, job creation, assignment,
+  drag-and-drop, reporting and logout.
+- Local-folder import, pilot gating, lease recovery, source deletion,
+  mocked Graph delta and model adapters. External model use defaults off.
+- PostgreSQL migrations, indexed Boolean queries at 20,000 and 100,000
+  synthetic rows, and pgvector lookup/cache reuse using a local PGlite
+  verification instance. The production configuration uses PostgreSQL.
+- Generation of 220 synthetic files including copies, text PDFs, DOCX and
+  scanned PDFs. Source files are generated into an ignored or temporary folder.
+
+## Pending acceptance
+
+- Boot the full Compose stack on the target host and verify native PostgreSQL,
+  real OCR tools, local Ollama, and encrypted backup/recovery.
+- With the organization-owned Microsoft registration and data-owner approval,
+  connect the authorized OneDrive folder and complete a limited pilot. Verify
+  original links, account reconnect and change synchronization on that account.
+- Measure OCR and local-model throughput and concurrent hybrid latency against
+  the target hardware. Review extraction and evidence quality with recruiters.
+- Configure HTTPS, disk encryption, SMTP, backups, and organization-owned
+  deployment access. Keep the bulk-import gate closed until pilot approval.
+
+The Windows environment lacks a working container engine. Rancher Desktop's
+WSL dependency failed installation because administrator rights are required.
+Native Uvicorn and Vite plus SQLite and PGlite were used for local verification.

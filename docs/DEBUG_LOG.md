@@ -1,3 +1,29 @@
 # Debug log
 
-Record each non-trivial issue with its symptom, root cause, fix and regression check.
+## Frontend dependency advisories
+
+The first lockfile included Vitest 3 and npm reported advisories. A coordinated
+upgrade to Vitest 5, Vite 8 and React plugin 6 required a clean package directory
+to resolve peers. The regenerated lockfile passed npm ci, audit, lint, type
+checks, unit tests and production build.
+
+## Browser smoke could not reach the correct server
+
+An earlier Vite process held the project's dev lock and an earlier Uvicorn
+process held the selected port. A retry started an isolated frontend/backend
+pair with explicit origins, separate ports and a fresh synthetic admin
+database. The smoke test verifies health and signs in, uploads a PDF, creates
+and moves an application, opens reports, and signs out.
+
+## Boolean SQL assertion counted parameter names
+
+The compiler test matched both the function and bound parameter names.
+It now checks function call syntax and independently verifies the five
+bound phrase values.
+
+## Windows container host prerequisite
+
+Installing the container runtime failed on its WSL dependency because the
+installer required administrator privileges. Direct server tests and a
+temporary PGlite instance covered application flows and PostgreSQL SQL.
+GitHub Actions config includes the native Compose smoke for a Linux runner.
