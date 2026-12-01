@@ -1,0 +1,86 @@
+param([switch]$ShowLogin)
+$ErrorActionPreference = 'Stop'
+Set-Location -LiteralPath $PSScriptRoot
+$data = Join-Path $PSScriptRoot 'data\local'
+$credentialFile = Join-Path $data 'admin.xml'
+if ($ShowLogin) {
+    $credential = Import-Clixml -LiteralPath $credentialFile
+    Write-Host $credential.UserName $credential.GetNetworkCredential().Password
+    return
+}
+$listener = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() |
+    Where-Object { $_.Port -eq 8080 -and $_.Address.ToString() -in @('127.0.0.1','0.0.0.0','::') }
+if ($listener) {
+    try {
+        $api = Invoke-RestMethod 'http://127.0.0.1:8080/openapi.json' -TimeoutSec 3
+    } catch { $api = $null }
+    if ($api.info.title -eq 'Recruiting ATS' -and (Test-Path $credentialFile)) {
+        Write-Host 'Recruiting ATS is already running. Open http://127.0.0.1:8080'
+        return
+    }
+    throw 'Port 8080 is already in use. Close the application using that port and try again.'
+}
+function CheckExit([string]$step) {
+    if ($LASTEXITCODE -ne 0) { throw "$step failed (exit $LASTEXITCODE). See the output above." }
+}
+$python = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
+if (!(Test-Path $python)) {
+    if (Get-Command py.exe -ErrorAction SilentlyContinue) { & py.exe -3.13 -m venv .venv }
+    elseif (Get-Command python.exe -ErrorAction SilentlyContinue) { & python.exe -m venv .venv }
+    else { throw 'Install Python 3.13 x64 with pip and the Python launcher from python.org.' }
+    CheckExit 'Creating .venv (install Python 3.13 x64 with pip and the launcher)'
+}
+& $python -c "import sys; sys.exit(0 if sys.version_info >= (3,11) else 1)"
+CheckExit 'Python version check (install Python 3.13 x64)'
+if (!(Get-Command node.exe -ErrorAction SilentlyContinue)) {
+    $env:Path = "${env:ProgramFiles}\nodejs;$env:Path"
+}
+if (!(Get-Command npm.cmd -ErrorAction SilentlyContinue)) {
+    throw 'Install Node.js 24 LTS x64 with npm from nodejs.org.'
+}
+& node.exe -e "process.exit(Number(process.versions.node.split('.')[0]) >= 24 ? 0 : 1)"
+CheckExit 'Node version check (install Node.js 24 LTS x64 with npm)'
+New-Item -ItemType Directory -Force $data | Out-Null
+$manifest = (Get-FileHash backend/pyproject.toml).Hash
+$stamp = '.venv\ats-manifest.txt'
+if (!(Test-Path $stamp) -or (Get-Content $stamp) -ne $manifest) {
+    & $python -m pip install -e ./backend
+    CheckExit 'Installing Python dependencies'
+    Set-Content $stamp $manifest
+}
+Push-Location frontend
+try {
+    $manifest = (Get-FileHash package-lock.json).Hash
+    $stamp = 'node_modules\.ats-manifest'
+    if (!(Test-Path $stamp) -or (Get-Content $stamp) -ne $manifest) {
+        & npm.cmd ci --no-audit --no-fund
+        CheckExit 'Installing frontend dependencies'
+        Set-Content $stamp $manifest
+    }
+    & npm.cmd run build
+    CheckExit 'Building frontend'
+} finally { Pop-Location }
+if (!(Test-Path $credentialFile)) {
+    $random = & $python -c "import secrets;print(secrets.token_urlsafe(24))"
+    CheckExit 'Generating admin password'
+    $secure = ConvertTo-SecureString $random -AsPlainText -Force
+    [pscredential]::new('admin@example.test', $secure) | Export-Clixml $credentialFile
+}
+$credential = Import-Clixml $credentialFile
+$env:DATABASE_URL = 'sqlite:///' + (Join-Path $data 'ats.sqlite3').Replace('\','/')
+$env:ATS_ORIGIN = 'http://127.0.0.1:8080'
+$env:LLM_PROVIDER = 'disabled'
+$env:SESSION_SECRET = & $python -c "import secrets;print(secrets.token_hex(32))"
+CheckExit 'Generating session key'
+Push-Location backend
+try {
+    & $python -m alembic upgrade head
+    CheckExit 'Database migrations'
+    $credential.GetNetworkCredential().Password | & $python -m app.local_demo
+    CheckExit 'Preparing demo database'
+    Write-Host "Open $env:ATS_ORIGIN . Login: $($credential.UserName)"
+    Write-Host 'Show the password in another PowerShell with: powershell -ExecutionPolicy Bypass -File .\run-local.ps1 -ShowLogin'
+    Write-Host 'Press Ctrl+C to stop.'
+    & $python -m uvicorn app.local_demo:web --factory --host 127.0.0.1 --port 8080
+    CheckExit 'Local ATS server'
+} finally { Pop-Location }

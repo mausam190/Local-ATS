@@ -35,3 +35,6 @@ WSL dependency failed installation because administrator rights are required.
 Native Uvicorn and Vite plus SQLite and PGlite were used for local verification.
 
 OneDrive delta discovery now handles a PDF or DOCX renamed to an unsupported extension. A synthetic Graph regression checks both a paginated initial snapshot and an incremental change. Live account acceptance remains pending.
+
+Windows local mode is available through run-local.ps1. It serves the compiled UI and API together and uses a persistent SQLite database. See INSTALL.md for startup, credentials and optional native tools.
+Verified the launcher on Windows with Python 3.13 and Node 26. All 83 backend tests, frontend checks and both live Chromium flows passed. An authenticated hybrid query for Epic returned the synthetic pharmacist on SQLite.

@@ -19,3 +19,5 @@
   interactive recruitment charts.
 - Release the application source under MIT and use organization-owned
   deployment and Microsoft credentials.
+
+The Windows local launcher uses SQLite, rule-based parsing and one loopback Uvicorn server for the compiled React UI and API. Compose remains available for PostgreSQL deployments.

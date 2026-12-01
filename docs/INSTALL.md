@@ -1,5 +1,42 @@
 # Installation
 
+## Windows local demo
+
+From PowerShell in the project directory run:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\run-local.ps1
+```
+
+Open http://127.0.0.1:8080 once Uvicorn reports that it is running. Sign in as
+`admin@example.test`. To display the generated password, run the following in
+another PowerShell window in the same directory under the same Windows account:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\run-local.ps1 -ShowLogin
+```
+
+First launch downloads dependencies, builds the frontend, migrates SQLite and
+imports three fictional DOCX resumes. The frontend and API share one loopback
+server. Press Ctrl+C in the server window to stop it. Run the same command
+to restart. Records and edits persist in `data/local/ats.sqlite3`. Windows
+protects the saved login in `data/local/admin.xml` for the launching user.
+Each restart requires a fresh browser sign-in.
+
+If prerequisites are missing, install **Python 3.13 (Windows installer, 64-bit)**
+from [python.org](https://www.python.org/downloads/windows/) with pip and the
+Python launcher, and **Node.js 24 LTS (Windows x64 MSI)** from
+[nodejs.org](https://nodejs.org/en/download) with npm. Reopen PowerShell.
+The launcher manages the project virtual environment and npm dependencies.
+
+Local mode uses rule-based extraction. Hybrid searches use keyword and
+Boolean matching. Text PDFs and DOCX uploads work with the installed Python
+dependencies. Scanned PDFs, images and legacy DOC files require the optional
+OCRmyPDF, Tesseract and antiword programs respectively. The launcher leaves
+OneDrive and bulk folder ingestion off. This loopback setup is for one PC.
+
+## Docker Compose installation
+
 Use an existing machine with Docker Engine and Docker Compose v2. On Windows,
 use an open-source WSL-backed container engine with Docker Compose support.
 Start with the disabled AI mode to verify the base workflow without downloading
