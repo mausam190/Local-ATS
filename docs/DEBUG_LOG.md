@@ -31,3 +31,7 @@ GitHub Actions config includes the native Compose smoke for a Linux runner.
 ## Renamed OneDrive resume remained active
 
 Discovery discarded unsupported filenames, leaving an earlier supported revision active. Incremental discovery now emits a removal by item ID, and initial snapshots discard superseded entries across pages.
+
+## Word file format disagreed with extension
+
+The pilot contained a DOC-named Open XML document and binary Word documents. The extractor now checks the ZIP signature before choosing a Word parser. A synthetic DOCX with a DOC extension covers the mismatch.

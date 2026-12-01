@@ -7,7 +7,7 @@ from sqlalchemy import Boolean, Integer, String, Text, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from app.candidates import refresh_search_text
-from app.connectors import ResumeConnector
+from app.connectors import LocalFolderConnector, ResumeConnector
 from app.database import Base
 from app.queue import WorkItem, enqueue
 from app.recruitment import Candidate, SourceFile
@@ -35,9 +35,13 @@ class ImportProgress:
     deleted: int
 
 
-def plan_sync(db: Session, source: ImportSource, connector: ResumeConnector) -> ImportProgress:
+def plan_sync(db: Session, source: ImportSource, connector: ResumeConnector,
+              pilot_folder: str | None = None) -> ImportProgress:
     pilot = not source.bulk_approved
-    discovery = connector.discover(None if pilot else source.cursor)
+    if pilot and pilot_folder and isinstance(connector, LocalFolderConnector):
+        discovery = connector.discover_folder(connector.root / pilot_folder)
+    else:
+        discovery = connector.discover(None if pilot else source.cursor)
     items = discovery.items
     if pilot:
         items = tuple(item for item in items if not item.deleted)[:source.pilot_limit]
@@ -74,7 +78,8 @@ def plan_sync(db: Session, source: ImportSource, connector: ResumeConnector) -> 
         revision_key = f"{file.id}:{item.version}:{restored or ''}"
         payload: dict[str, Any] = {
             "file_id": str(file.id), "item_id": item.item_id,
-            "name": item.name, "version": item.version,
+            "name": item.name, "version": item.version, "cloud_only": item.cloud_only,
+            "folder": item.item_id.rpartition("/")[0],
         }
         enqueue(db, sha256(revision_key.encode()).hexdigest(), work_kind(source.key), payload)
         queued += 1
@@ -101,14 +106,13 @@ def mark_deleted(db: Session, file: SourceFile) -> None:
         refresh_search_text(db, candidate)
 
 
+def pilot_ready(db: Session, source: ImportSource) -> bool:
+    statuses = set(db.scalars(select(WorkItem.status).where(
+        WorkItem.kind == work_kind(source.key)).distinct()))
+    return source.pilot_jobs > 0 and "done" in statuses and not statuses.intersection({"queued", "running"})
+
+
 def approve_bulk(db: Session, source: ImportSource) -> None:
-    file_ids = {str(file_id) for file_id in db.scalars(
-        select(SourceFile.id).where(SourceFile.source_key == source.key)
-    )}
-    statuses = [job.status for job in db.scalars(select(WorkItem).where(WorkItem.kind == work_kind(source.key)))
-                if job.payload.get("file_id") in file_ids]
-    if source.pilot_jobs < 1 or "done" not in statuses or any(
-        status in {"queued", "running"} for status in statuses
-    ):
+    if not pilot_ready(db, source):
         raise ValueError("Complete the pilot before approving the bulk import")
     source.bulk_approved = True

@@ -22,6 +22,7 @@ from app.onedrive import OneDriveConnector
 from app.onedrive_auth import OneDriveCredentials
 from app.passwords import verify_password
 from app.queue import WorkItem, claim, finish
+from app.resume_text import ExtractionError
 from app.settings import database_url, make_sessions
 
 logger = logging.getLogger(__name__)
@@ -64,9 +65,14 @@ def run_queue(
                 db.commit()
     except Exception as exc:  # noqa: BLE001 - isolate document failures at the queue boundary
         logger.warning("Resume job %s failed with %s", job_id, type(exc).__name__)
+        detail = f"Resume processing failed ({type(exc).__name__})"
+        if isinstance(exc, OSError):
+            detail = "Cannot read file. Check OneDrive sync, network connectivity and read access."
+        elif isinstance(exc, ExtractionError):
+            detail = str(exc)
         with sessions.begin() as db:
             finish(db, job_id, token, datetime.now(UTC),
-                   error=f"Resume processing failed ({type(exc).__name__})")
+                   error=detail, max_attempts=1 if isinstance(connector, LocalFolderConnector) else 5)
     return True
 
 
@@ -94,7 +100,7 @@ def run_sync(sessions: sessionmaker[Session], key: str, connector: ResumeConnect
         if source is None:
             source = ImportSource(key=key, pilot_limit=limit, bulk_approved=False, pilot_jobs=0)
             db.add(source)
-        progress = plan_sync(db, source, connector)
+        progress = plan_sync(db, source, connector, environ.get("RESUME_PILOT_FOLDER"))
     logger.info(
         "Resume scan queued %d, skipped %d unchanged and removed %d",
         progress.queued, progress.unchanged, progress.deleted,
@@ -124,7 +130,7 @@ def main() -> None:
                 for status, count in counts:
                     print(f"{status}: {count}")
             return
-        provider = build_provider(client)
+        provider = None if environ.get("LLM_PROVIDER") == "disabled" else build_provider(client)
         next_scan = 0.0
         interval = max(60, int(environ.get("RESUME_SYNC_INTERVAL", "900")))
         while True:

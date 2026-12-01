@@ -15,11 +15,12 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.accounts import Account, AuditEvent, LoginSession, PasswordReset, Role
 from app.candidate_activity import create_candidate_activity_router
 from app.candidates import create_candidate_router
-from app.imports import ImportSource, approve_bulk
+from app.imports import ImportSource, approve_bulk, pilot_ready, work_kind
 from app.passwords import hash_password, verify_password
 from app.privacy import PrivacySettings, external_allowed
 from app.queue import WorkItem
 from app.rate_limit import RequestLimit
+from app.recruitment import Candidate, SourceFile
 from app.reporting import create_reports_router
 from app.retention import candidate_for_purge, purge_candidate
 from app.tokens import SessionTokens
@@ -293,9 +294,27 @@ def create_auth_router(
     def sources(
         db: Annotated[Session, Depends(database)], admin: Annotated[Account, Depends(admin_only)],
     ) -> list[dict[str, object]]:
-        return [{"key": source.key, "pilot_limit": source.pilot_limit,
-                 "pilot_jobs": source.pilot_jobs, "bulk_approved": source.bulk_approved}
-                for source in db.scalars(select(ImportSource))]
+        result = []
+        for source in db.scalars(select(ImportSource)):
+            jobs = WorkItem.kind == work_kind(source.key)
+            counts = {
+                status: count for status, count in db.execute(
+                    select(WorkItem.status, func.count()).where(jobs).group_by(WorkItem.status))}
+            candidates = db.scalars(select(Candidate).join(SourceFile).where(
+                SourceFile.source_key == source.key, SourceFile.deleted_at.is_(None)
+            ).distinct().limit(source.pilot_limit)).all() if not source.bulk_approved else []
+            result.append({"key": source.key, "pilot_limit": source.pilot_limit,
+                           "pilot_jobs": source.pilot_jobs, "bulk_approved": source.bulk_approved,
+                           "ready": pilot_ready(db, source), "counts": counts,
+                           "folder": db.scalar(select(WorkItem.payload["folder"].as_string()).where(
+                               jobs, WorkItem.status == "running").limit(1)),
+                           "candidates": [{"name": c.name, "email": c.email, "phone": c.phone,
+                              "location": ", ".join(x for x in (c.city, c.state) if x),
+                              "profession": c.profile.get("current_title") or c.profession,
+                              "specialty": c.specialty, "licenses": c.profile.get("licenses", []),
+                              "years": c.years_experience, "uncertain": c.profile.get("uncertain", [])}
+                              for c in candidates]})
+        return result
 
     @router.post("/api/imports/sources/{source_key}/approve", dependencies=[Depends(require_origin)])
     def approve_import(
@@ -319,8 +338,8 @@ def create_auth_router(
         db: Annotated[Session, Depends(database)], admin: Annotated[Account, Depends(admin_only)],
     ) -> list[dict[str, object]]:
         items = db.scalars(select(WorkItem).where(WorkItem.status == "failed")
-                           .order_by(WorkItem.available_at.desc()).limit(100))
-        return [{"id": item.id, "document": item.payload.get("name"), "error": item.last_error}
+                           .order_by(WorkItem.available_at.desc()))
+        return [{"id": item.id, "document": item.payload.get("item_id"), "error": item.last_error}
                 for item in items]
 
     @router.post("/api/imports/failures/{item_id}/retry", dependencies=[Depends(require_origin)])

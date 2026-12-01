@@ -17,3 +17,5 @@
 - [x] 3a. Handle supported-to-unsupported file renames during OneDrive delta sync and verify paginated discovery with synthetic Graph responses.
 
 - [x] Add native Windows SQLite demo launcher, migrations, synthetic candidates and persistent admin login.
+
+- [x] Run the DB-only local synced folder pilot, verify the review table and unchanged-file skip, and publish anonymized counts. Further folders await explicit admin approval.

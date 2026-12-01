@@ -13,12 +13,21 @@ YEARS = re.compile(r"\b(\d{1,2})\+?\s+years?(?: of)?\s+experience\b", re.IGNOREC
 TITLES = {
     "Licensed Vocational Nurse": ("healthcare", ("LVN", "Licensed Vocational Nurse")),
     "Licensed Practical Nurse": ("healthcare", ("LPN", "Licensed Practical Nurse")),
+    "Nursing Assistant": ("healthcare", ("CNA", "Certified Nursing Assistant")),
+    "CT Technologist": ("healthcare", ("CT Technologist", "CT Tech", "Computed Tomography Technologist")),
+    "Radiologic Technologist": ("healthcare", ("Rad Tech", "Radiologic Technologist", "Radiology Technician")),
     "Registered Nurse": ("healthcare", ("Registered Nurse", "RN")),
     "Clinical Pharmacist": ("healthcare", ("Clinical Pharmacist",)),
     "Pharmacist": ("healthcare", ("Pharmacist",)),
     "Software Engineer": ("IT", ("Software Engineer", "Software Developer")),
     "Systems Administrator": ("IT", ("Systems Administrator", "System Administrator")),
     "Data Analyst": ("IT", ("Data Analyst",)),
+    "Medical Assistant": ("healthcare", ("Medical Assistant",)),
+    "Pharmacy Technician": ("healthcare", ("Pharmacy Technician",)),
+    "Customer Service Representative": ("non-IT", ("Customer Service Representative",)),
+    "Warehouse Associate": ("non-IT", ("Warehouse Associate",)),
+    "Administrative Assistant": ("non-IT", ("Administrative Assistant",)),
+    "Cashier": ("non-IT", ("Cashier",)),
     "Accountant": ("non-IT", ("Accountant",)),
     "Project Manager": ("non-IT", ("Project Manager",)),
 }
@@ -28,7 +37,7 @@ SKILLS = (
     "Docker", "Kubernetes", "Linux", "Bookkeeping", "Microsoft Excel", "Project Management",
 )
 CERTS = ("BLS", "ACLS", "PALS", "IV Certification", "CompTIA Security+", "PMP", "CPA")
-LICENSES = ("LVN", "LPN", "RN", "Pharmacist License")
+LICENSES = ("LVN", "LPN", "RN", "CNA", "Pharmacist License")
 SECTION_NAMES = {
     "employment": {"work experience", "professional experience", "employment", "employment history",
                    "experience", "work history"},
@@ -82,11 +91,15 @@ def parse_rules(text: str) -> ParsedResume:
     sections = split_sections(lines)
     email = EMAIL.search(text)
     phone = PHONE.search(text)
-    candidate_name = next((line for line in sections["header"][:4]
-                           if NAME.fullmatch(line) and 2 <= len(line.split()) <= 3
+    header_names = [re.split(r"\s*[|\u2022]\s*|,\s*(?:LVN|RN|LPN|CNA|BSN)\b", line, maxsplit=1,
+                             flags=re.IGNORECASE)[0].strip() for line in sections["header"][:4]]
+    header_names = [EMAIL.split(PHONE.split(line)[0])[0].strip(" :-") for line in header_names]
+    candidate_name = next((line for line in header_names
+                           if NAME.fullmatch(line) and 2 <= len(line.split()) <= 4
                            and not any(contains(line, alias)
                                        for _, aliases in TITLES.values() for alias in aliases)
-                           and line.lower() not in {"professional summary", "curriculum vitae"}), None)
+                           and line.lower() not in {"professional summary", "curriculum vitae", "summary of qualifications",
+                                                     "contact information", "work experience", "professional experience"}), None)
     location = next((match for line in sections["header"][:10]
                      if (match := CITY_STATE.fullmatch(line))), None)
     patterns = tuple((alias, title) for title, (_, aliases) in TITLES.items() for alias in aliases)
@@ -95,6 +108,10 @@ def parse_rules(text: str) -> ParsedResume:
     )
     if candidate_name is None and entity_name is not None and NAME.fullmatch(entity_name):
         candidate_name = entity_name
+    if not titles:
+        exact_titles = {alias.casefold(): title for alias, title in patterns}
+        titles = list(dict.fromkeys(exact_titles[line.casefold()] for line in lines
+                                    if line.casefold() in exact_titles))
     years = YEARS.search(text)
     skills = [skill for skill in SKILLS if contains(text, skill)]
     specialty = next((entry for entry in ("Acute Care", "Inpatient", "ICU", "Long-Term Care")
@@ -115,7 +132,8 @@ def parse_rules(text: str) -> ParsedResume:
         skills=skills,
         certifications=[cert for cert in CERTS if contains(text, cert)],
         licenses=[license for license in LICENSES
-                  if contains("\n".join(sections.get("credentials", [])), license)],
+                  if contains("\n".join(sections.get("credentials", [])), license)
+                  or re.search(rf"\b{re.escape(license)}\s*,\s*[A-Z]{{2}}\b", text)],
         software=[name for name in ("Epic", "Cerner", "Microsoft Excel") if name in skills],
         travel_assignment=True if contains(text, "travel assignment") else None,
     )

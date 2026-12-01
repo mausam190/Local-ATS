@@ -21,3 +21,5 @@
   deployment and Microsoft credentials.
 
 The Windows local launcher uses SQLite, rule-based parsing and one loopback Uvicorn server for the compiled React UI and API. Compose remains available for PostgreSQL deployments.
+
+Use the MIT-licensed legacy-doc decoder for binary Word documents and packaged RapidOCR ONNX models as the native Windows fallback when OCRmyPDF is unavailable. Local pilot parsing is rule-based; approval state and work leases remain in the database.

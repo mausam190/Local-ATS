@@ -38,3 +38,5 @@ OneDrive delta discovery now handles a PDF or DOCX renamed to an unsupported ext
 
 Windows local mode is available through run-local.ps1. It serves the compiled UI and API together and uses a persistent SQLite database. See INSTALL.md for startup, credentials and optional native tools.
 Verified the launcher on Windows with Python 3.13 and Node 26. All 83 backend tests, frontend checks and both live Chromium flows passed. An authenticated hybrid query for Epic returned the synthetic pharmacist on SQLite.
+
+The read-only local OneDrive DB pilot completed with 25 parsed files. A repeat scan skipped all 25 unchanged files. The signed-in pilot table was verified in Chromium. Bulk approval is off. See PILOT_REPORT.md for anonymized field coverage.

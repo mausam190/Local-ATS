@@ -31,9 +31,15 @@ The launcher manages the project virtual environment and npm dependencies.
 
 Local mode uses rule-based extraction. Hybrid searches use keyword and
 Boolean matching. Text PDFs and DOCX uploads work with the installed Python
-dependencies. Scanned PDFs, images and legacy DOC files require the optional
-OCRmyPDF, Tesseract and antiword programs respectively. The launcher leaves
-OneDrive and bulk folder ingestion off. This loopback setup is for one PC.
+dependencies. On Windows, scanned PDFs can use bundled local OCR and binary DOC files use a
+local Word decoder. Image uploads require Tesseract. To connect a locally
+synced folder, set RESUME_LOCAL_ROOT and RESUME_PILOT_FOLDER in the ignored
+.env file and restart the launcher. The worker inspects only the pilot subtree
+until an administrator reviews its results and confirms Run full import.
+In Administration, expand Pilot candidates to review fields and uncertainty.
+The worker checks for changes every minute and processes one file at a time
+in folder order. Retry failed files from the per-file error list after resolving
+sync or access problems. This loopback setup is for one PC.
 
 ## Docker Compose installation
 

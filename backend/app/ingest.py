@@ -51,12 +51,7 @@ def ingest(
         candidate = Candidate()
         db.add(candidate)
         db.flush()
-    parsed_values = parsed.model_dump()
-    candidate.profile = parsed_values
-    values = {**parsed_values, **candidate.corrections}
-    for name in ("name", "email", "phone", "city", "state", "profession", "specialty",
-                 "years_experience"):
-        setattr(candidate, name, values[name])
+    update_profile(candidate, parsed)
     current.candidate_id = candidate.id
     current.content_hash = digest
     current.extracted_text = text
@@ -64,6 +59,15 @@ def ingest(
     if provider is not None:
         index_embeddings(db, provider, current, candidate, text)
     return True
+
+
+def update_profile(candidate: Candidate, parsed: ParsedResume) -> None:
+    parsed_values = parsed.model_dump()
+    candidate.profile = parsed_values
+    values = {**parsed_values, **candidate.corrections}
+    for name in ("name", "email", "phone", "city", "state", "profession", "specialty",
+                 "years_experience"):
+        setattr(candidate, name, values[name])
 
 
 def find_existing(db: Session, parsed: ParsedResume, digest: str) -> Candidate | None:

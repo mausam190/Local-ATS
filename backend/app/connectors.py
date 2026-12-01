@@ -1,3 +1,5 @@
+import os
+import stat
 from collections.abc import Iterator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
@@ -17,6 +19,7 @@ class ResumeItem:
     version: str
     web_url: str | None = None
     deleted: bool = False
+    cloud_only: bool = False
 
 
 @dataclass(frozen=True)
@@ -38,28 +41,50 @@ def supported(name: str) -> bool:
 
 class LocalFolderConnector:
     def __init__(self, root: Path):
+        if os.name == "nt":
+            absolute = str(root.absolute())
+            if not absolute.startswith("\\\\?\\"):
+                absolute = ("\\\\?\\UNC\\" + absolute[2:] if absolute.startswith("\\\\")
+                            else "\\\\?\\" + absolute)
+            root = Path(absolute)
         self.root = root.resolve(strict=True)
         if not self.root.is_dir():
             raise ValueError("Resume source must be a directory")
 
     def discover(self, cursor: str | None = None) -> Discovery:
+        return self.discover_folder(self.root)
+
+    def discover_folder(self, folder_root: Path) -> Discovery:
+        folder_root = folder_root.resolve(strict=True)
+        if not folder_root.is_relative_to(self.root):
+            raise ValueError("Invalid pilot directory")
         discovered = []
 
         def raise_walk_error(error: OSError) -> None:
             raise error
 
-        for folder, subfolders, filenames in walk(self.root, onerror=raise_walk_error):
+        for folder, subfolders, filenames in walk(folder_root, onerror=raise_walk_error):
             subfolders[:] = sorted(
-                name for name in subfolders if not (Path(folder) / name).is_symlink()
+                name for name in subfolders if not name.startswith(".")
+                and name.casefold() not in {"$recycle.bin", "recycler", "recycled", "recycle bin"}
+                and not (Path(folder) / name).is_symlink()
+                and not getattr(os.path, "isjunction", lambda _: False)(Path(folder) / name)
+                and not (getattr((Path(folder) / name).stat(), "st_file_attributes", 0)
+                         & stat.FILE_ATTRIBUTE_HIDDEN)
             )
             for name in sorted(filenames):
                 path = Path(folder) / name
-                if path.is_symlink() or not supported(name):
+                if path.is_symlink() or name.startswith(("~$", ".")) or path.suffix.lower() not in {".pdf", ".doc", ".docx"}:
                     continue
                 identity = path.relative_to(self.root).as_posix()
-                stat = path.stat()
-                version = f"{stat.st_mtime_ns}:{stat.st_size}"
-                discovered.append(ResumeItem(identity, name, version))
+                try:
+                    info = path.stat()
+                    attributes = getattr(info, "st_file_attributes", 0)
+                    cloud = bool(attributes & (0x1000 | 0x40000 | 0x400000))
+                    version = f"{info.st_mtime_ns}:{info.st_size}"
+                except OSError:
+                    cloud, version = False, "unreadable"
+                discovered.append(ResumeItem(identity, name, version, cloud_only=cloud))
         return Discovery(tuple(discovered), None, True)
 
     @contextmanager

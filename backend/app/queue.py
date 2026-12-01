@@ -56,7 +56,7 @@ def claim(
     )
     item = db.scalar(
         select(WorkItem).where(WorkItem.kind == kind, eligible, WorkItem.attempts < max_attempts)
-        .order_by(WorkItem.available_at, WorkItem.id).limit(1).with_for_update(skip_locked=True)
+        .order_by(WorkItem.payload["folder"].as_string(), WorkItem.available_at, WorkItem.id).limit(1).with_for_update(skip_locked=True)
     )
     if item is not None:
         item.status = "running"

@@ -72,6 +72,14 @@ $env:ATS_ORIGIN = 'http://127.0.0.1:8080'
 $env:LLM_PROVIDER = 'disabled'
 $env:SESSION_SECRET = & $python -c "import secrets;print(secrets.token_hex(32))"
 CheckExit 'Generating session key'
+$worker = $null
+if (Test-Path .env) {
+    foreach ($line in Get-Content .env) {
+        if ($line -match '^RESUME_(LOCAL_ROOT|PILOT_FOLDER)=(.+)$') {
+            [Environment]::SetEnvironmentVariable("RESUME_" + $Matches[1], $Matches[2].Trim(), 'Process')
+        }
+    }
+}
 Push-Location backend
 try {
     & $python -m alembic upgrade head
@@ -81,6 +89,14 @@ try {
     Write-Host "Open $env:ATS_ORIGIN . Login: $($credential.UserName)"
     Write-Host 'Show the password in another PowerShell with: powershell -ExecutionPolicy Bypass -File .\run-local.ps1 -ShowLogin'
     Write-Host 'Press Ctrl+C to stop.'
-    & $python -m uvicorn app.local_demo:web --factory --host 127.0.0.1 --port 8080
+    if ($env:RESUME_LOCAL_ROOT -and $env:RESUME_PILOT_FOLDER) {
+        $env:RESUME_CONNECTOR = 'local'
+        $env:RESUME_SYNC_INTERVAL = '60'
+        $worker = Start-Process -FilePath $python -ArgumentList '-m','app.worker','run' -WindowStyle Hidden -PassThru
+    }
+    & $python -m uvicorn app.local_demo:web --factory --host 127.0.0.1 --port 8080 --no-access-log
     CheckExit 'Local ATS server'
-} finally { Pop-Location }
+ } finally {
+    if ($worker -and !$worker.HasExited) { $worker.Kill() }
+    Pop-Location
+}
