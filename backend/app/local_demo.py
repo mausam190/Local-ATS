@@ -22,6 +22,8 @@ EMAIL = "admin@example.test"
 
 
 def seed(db: Session, password: str) -> None:
+    if environ.get("TEAM_MODE", "0").lower() in {"1", "true"}:
+        raise RuntimeError("Demo seeding is disabled in team mode")
     if db.scalar(select(Account.id).where(Account.role == Role.ADMIN)) is None:
         admin = Account(email=EMAIL, role=Role.ADMIN, password_hash=hash_password(password))
         db.add(admin)

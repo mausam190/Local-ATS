@@ -25,3 +25,5 @@
 - [x] Verify the shared folder through Windows OneDrive, repeat its restricted pilot, and test independent industry classification and filtered Boolean search.
 
 - [x] Replace the compressed candidate detail grid with a readable resume and verify source text on demand.
+
+- [x] Add native Tailscale team mode, scoped firewall and scheduled-task installers, private account invitations and SQLite backup/restore verification.

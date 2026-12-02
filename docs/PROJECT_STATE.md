@@ -46,3 +46,7 @@ Industry, profession and specialty now have separate fields in candidate and pil
 The signed-in OneDrive desktop scope and read-only pilot were verified. Repair now evaluates industry separately, shows its source, and previews category transitions. Live changes remain pending the documented apply command. See PILOT_REPORT.md.
 
 Candidate profiles display a responsive resume sheet with full-width experience and education, contact links, skills, and on-demand extracted text. Recruiter actions and uncertainty are separate. Desktop and mobile Chromium checks passed using synthetic data.
+
+Native team mode is opt-in. See TEAM_ACCESS.md for Tailscale-only serving, invitations, Windows tasks, and tested SQLite snapshots. Production cutover requires the owner's admin credentials and backup destination.
+
+Verified team mode with 94 backend tests and the frontend checks. Chromium exercised synthetic accounts on the host's Tailscale IPv4 and MagicDNS addresses, including the invitation flow. Remote-device access, reboot startup and scheduled backup execution await owner setup.

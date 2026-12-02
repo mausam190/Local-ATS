@@ -28,11 +28,11 @@ test("admin signs in and signs out", async ({ page }) => {
     "from reportlab.pdfgen.canvas import Canvas",
     "pdf = Canvas(sys.stdout.buffer)",
     'pdf.drawString(60,750,"Synthetic Browser Candidate")',
-    'pdf.drawString(60,720,"browser-candidate@example.test")',
+    'pdf.drawString(60,720,sys.argv[1])',
     'pdf.drawString(60,690,"Clinical Pharmacist")',
     'pdf.drawString(60,660,"Inpatient Acute Care Epic")',
     "pdf.save()",
-  ].join("\n")]);
+  ].join("\n"), "browser-" + Date.now() + "@example.test"]);
   await page.getByRole("button", { name: "Candidates", exact: true }).click();
   await page.getByLabel("Resume file").setInputFiles({
     name: "synthetic-browser.pdf", mimeType: "application/pdf", buffer,

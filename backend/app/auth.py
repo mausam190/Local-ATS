@@ -54,6 +54,11 @@ class NewAccount(LoginInput):
     role: Role = Role.RECRUITER
 
 
+class InviteInput(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    role: Role = Role.RECRUITER
+
+
 class AccountOutput(BaseModel):
     id: UUID
     email: str
@@ -90,6 +95,7 @@ def create_auth_router(
     secret: str,
     origin: str,
     send_reset: Callable[[str, str], None],
+    team_origins: frozenset[str] = frozenset(),
 ) -> APIRouter:
     router = APIRouter()
     tokens = SessionTokens(secret, timedelta(seconds=SESSION_SECONDS))
@@ -105,7 +111,12 @@ def create_auth_router(
             yield db
 
     def require_origin(request: Request) -> None:
-        if request.headers.get("origin") != origin:
+        provided = request.headers.get("origin")
+        if team_origins:
+            if provided in team_origins and provided == str(request.base_url).rstrip("/"):
+                return
+            raise HTTPException(403, "Request origin is not allowed")
+        if provided != origin:
             raise HTTPException(403, "Request origin is not allowed")
 
     def active_session(
@@ -123,7 +134,7 @@ def create_auth_router(
         login: Annotated[LoginSession, Depends(active_session)],
     ) -> Account:
         account = db.get(Account, login.account_id)
-        if account is None or not account.active:
+        if account is None or not account.active or (team_origins and account.email == "admin@example.test"):
             raise HTTPException(401, "Sign in to continue")
         return account
 
@@ -134,13 +145,13 @@ def create_auth_router(
 
     @router.post("/api/auth/login", dependencies=[Depends(require_origin), Depends(throttle)])
     def login(
-        data: LoginInput, response: Response, db: Annotated[Session, Depends(database)]
+        data: LoginInput, response: Response, request: Request, db: Annotated[Session, Depends(database)]
     ) -> AccountOutput:
         account = db.scalar(select(Account).where(Account.email == data.email))
         valid_password = verify_password(
             data.password, account.password_hash if account else dummy_hash
         )
-        if not valid_password or account is None or not account.active:
+        if not valid_password or account is None or not account.active or (team_origins and account.email == "admin@example.test"):
             log_event(db, "login_failed", subject_id=account.id if account else None)
             db.commit()
             raise HTTPException(401, "Email or password is incorrect")
@@ -152,7 +163,7 @@ def create_auth_router(
         db.commit()
         response.set_cookie(
             COOKIE, tokens.issue(session_id), max_age=SESSION_SECONDS,
-            httponly=True, secure=origin.startswith("https://"), samesite="strict",
+            httponly=True, secure=request.url.scheme == "https" if team_origins else origin.startswith("https://"), samesite="strict",
         )
         return account_output(account)
 
@@ -162,7 +173,7 @@ def create_auth_router(
 
     @router.post("/api/auth/logout", status_code=204, dependencies=[Depends(require_origin)])
     def logout(
-        response: Response,
+        response: Response, request: Request,
         db: Annotated[Session, Depends(database)],
         login: Annotated[LoginSession, Depends(active_session)],
     ) -> None:
@@ -170,7 +181,7 @@ def create_auth_router(
         log_event(db, "logout", login.account_id)
         db.commit()
         response.delete_cookie(
-            COOKIE, httponly=True, secure=origin.startswith("https://"), samesite="strict"
+            COOKIE, httponly=True, secure=request.url.scheme == "https" if team_origins else origin.startswith("https://"), samesite="strict"
         )
 
     @router.get("/api/auth/users")
@@ -178,10 +189,34 @@ def create_auth_router(
         db: Annotated[Session, Depends(database)],
         admin: Annotated[Account, Depends(admin_only)],
     ) -> list[AccountOutput]:
-        return [account_output(account) for account in db.scalars(
-            select(Account).order_by(Account.email)
-        )]
+        query = select(Account).order_by(Account.email)
+        if team_origins:
+            query = query.where(Account.email != "admin@example.test")
+        return [account_output(account) for account in db.scalars(query)]
 
+
+    @router.post("/api/auth/invites", status_code=201, dependencies=[Depends(require_origin)])
+    def invite(data: InviteInput, request: Request, db: Annotated[Session, Depends(database)],
+               admin: Annotated[Account, Depends(admin_only)]) -> dict[str, str]:
+        try:
+            email = normalize_email(data.email)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        if email == "admin@example.test":
+            raise HTTPException(422, "Use a real team email")
+        account = Account(email=email, password_hash=hash_password(token_urlsafe(48)), role=data.role)
+        db.add(account)
+        try:
+            db.flush()
+        except IntegrityError as exc:
+            db.rollback()
+            raise HTTPException(409, "An account already uses that email") from exc
+        token = token_urlsafe(32)
+        db.add(PasswordReset(digest=sha256(token.encode()).hexdigest(), account_id=account.id,
+                             expires_at=int(time()) + 86400))
+        log_event(db, "account_invited", admin.id, account.id)
+        db.commit()
+        return {"url": f"{request.headers['origin']}/reset-password#token={token}&invite=1"}
 
     @router.post("/api/auth/users", status_code=201, dependencies=[Depends(require_origin)])
     def create_user(
@@ -189,6 +224,8 @@ def create_auth_router(
         db: Annotated[Session, Depends(database)],
         admin: Annotated[Account, Depends(admin_only)],
     ) -> AccountOutput:
+        if team_origins:
+            raise HTTPException(403, "Create a team invitation instead")
         account = Account(email=data.email, password_hash=hash_password(data.password),
                           role=data.role)
         db.add(account)
@@ -205,7 +242,7 @@ def create_auth_router(
     def reset_request(data: ResetRequest, db: Annotated[Session, Depends(database)]) -> None:
         email = data.email.strip().lower()
         account = db.scalar(select(Account).where(Account.email == email))
-        if account is None or not account.active:
+        if account is None or not account.active or (team_origins and account.email == "admin@example.test"):
             return
         token = token_urlsafe(32)
         db.add(PasswordReset(
@@ -218,6 +255,8 @@ def create_auth_router(
 
     @router.post("/api/auth/reset-password", status_code=204, dependencies=[Depends(require_origin), Depends(throttle)])
     def reset_password(data: ResetInput, db: Annotated[Session, Depends(database)]) -> None:
+        if team_origins and (len(data.password.strip()) < 15 or len(set(data.password)) < 5):
+            raise HTTPException(422, "Use a passphrase of at least 15 characters with 5 distinct characters")
         digest = sha256(data.token.encode()).hexdigest()
         account_id = db.scalar(select(PasswordReset.account_id).where(
             PasswordReset.digest == digest, PasswordReset.expires_at > int(time())

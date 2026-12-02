@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 
 export function AddAccount() {
   const [message, setMessage] = useState("");
+  const [invite, setInvite] = useState("");
   const [pending, setPending] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -10,15 +11,17 @@ export function AddAccount() {
     const form = event.currentTarget;
     setPending(true);
     setMessage("");
+    setInvite("");
     try {
-      const response = await fetch("/api/auth/users", {
+      const response = await fetch("/api/auth/invites", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(Object.fromEntries(new FormData(form))),
       });
       if (response.ok) {
         form.reset();
-        setMessage("Account created.");
+        setInvite((await response.json()).url);
+        setMessage("Share this single-use invitation privately. It expires in 24 hours.");
       } else {
         setMessage(response.status === 409
           ? "An account already uses that email."
@@ -35,14 +38,13 @@ export function AddAccount() {
     <h2 id="add-account-heading">Add a user</h2>
     <form onSubmit={(event) => void submit(event)}>
       <label>Email <input type="email" name="email" required /></label>
-      <label>Initial password <input type="password" name="password"
-        autoComplete="new-password" minLength={12} maxLength={256} required /></label>
       <label>Role <select name="role">
         <option value="recruiter">Recruiter</option>
         <option value="admin">Administrator</option>
       </select></label>
-      <button type="submit" disabled={pending}>Create account</button>
+      <button type="submit" disabled={pending}>Create invitation</button>
     </form>
     <p role="status">{message}</p>
+    {invite && <label>Invitation link<input readOnly value={invite} onFocus={e => e.target.select()} /></label>}
   </section>;
 }

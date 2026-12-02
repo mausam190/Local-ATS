@@ -47,6 +47,7 @@ export function Auth() {
       if (!response.ok) {
         setMessage(mode === "login" && response.status === 401
           ? "Email or password is incorrect."
+          : mode === "reset" && response.status === 422 ? "Use at least 15 characters, including 5 distinct characters."
           : "The request could not be completed. Check your details and try again.");
         return;
       }
@@ -98,7 +99,7 @@ export function Auth() {
       {mode !== "recovery" && <label>
         {mode === "reset" ? "New password" : "Password"}
         <input name="password" type="password" required
-          minLength={mode === "reset" ? 12 : undefined}
+          minLength={mode === "reset" ? 15 : undefined}
           autoComplete={mode === "reset" ? "new-password" : "current-password"} />
       </label>}
       <button disabled={pending} type="submit">{heading}</button>

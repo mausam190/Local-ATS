@@ -1,0 +1,68 @@
+param([switch]$InstallTasks,[switch]$Serve,[switch]$Backup,[switch]$SetupAdmin,[string]$BackupFolder)
+$ErrorActionPreference='Stop'
+Set-Location -LiteralPath $PSScriptRoot
+$settings=@{}
+foreach ($line in Get-Content -LiteralPath .env -ErrorAction SilentlyContinue) {
+    if ($line -match '^([A-Z_]+)=(.*)$') { $settings[$Matches[1]]=$Matches[2].Trim() }
+}
+if ($settings['TEAM_MODE'] -notin @('1','true')) { throw 'Set TEAM_MODE=1 in the project .env before starting team mode.' }
+$env:TEAM_MODE='1'
+$python=Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
+$db=Join-Path $PSScriptRoot 'data\local\ats.sqlite3'
+$env:DATABASE_URL='sqlite:///'+$db.Replace('\','/')
+$logDir=Join-Path $PSScriptRoot 'data\team'
+New-Item -ItemType Directory -Force $logDir | Out-Null
+function Check([string]$operation) { if ($LASTEXITCODE -ne 0) {throw "$operation failed with exit code $LASTEXITCODE"} }
+if ($SetupAdmin) {
+    Push-Location backend
+    try {
+        & $python -m alembic upgrade head
+        Check 'Migration'
+        & $python -m app.bootstrap_admin
+        Check 'Admin setup'
+    } finally {Pop-Location}
+    return
+}
+if ($Backup) {
+    if (!$BackupFolder) {$BackupFolder=$settings['TEAM_BACKUP_FOLDER']}
+    if (!$BackupFolder -or ![IO.Path]::IsPathRooted($BackupFolder)) {throw 'Choose an absolute local TEAM_BACKUP_FOLDER in .env.'}
+    & $python -m app.sqlite_backup --source $db --destination $BackupFolder >> (Join-Path $logDir 'backup.log')
+    if ($LASTEXITCODE -ne 0) {
+        Add-Content (Join-Path $logDir 'backup.log') ("{0:u} Backup or restore test failed." -f [DateTime]::Now)
+        throw 'Backup or restore test failed.'
+    }
+    return
+}
+$exe="$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+$scriptArgs='-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $PSCommandPath + '"'
+if ($InstallTasks) {
+    if (!$settings['TEAM_BACKUP_FOLDER']) {throw 'Set TEAM_BACKUP_FOLDER in .env first.'}
+    $owner=[Security.Principal.WindowsIdentity]::GetCurrent().Name
+    $credential=Get-Credential -UserName $owner -Message 'Account that owns the OneDrive sync. Enter its Windows password for Task Scheduler.'
+    if (!$credential -or $credential.UserName -ne $owner) {throw 'Use the signed-in OneDrive owner.'}
+    $policy=New-ScheduledTaskSettingsSet -StartWhenAvailable -RestartCount 12 -RestartInterval (New-TimeSpan -Minutes 5) -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew
+    foreach ($job in @('Serve','Backup')) {
+        $trigger = if ($job -eq 'Serve') { New-ScheduledTaskTrigger -AtStartup } else { New-ScheduledTaskTrigger -Daily -At '02:00' }
+        $action=New-ScheduledTaskAction -Execute $exe -Argument "$scriptArgs -$job" -WorkingDirectory $PSScriptRoot
+        Register-ScheduledTask -TaskName "Recruiting ATS $job" -Action $action -Trigger $trigger -Settings $policy -User $owner -Password $credential.GetNetworkCredential().Password -RunLevel Limited -Force | Out-Null
+    }
+    return
+}
+if (!$Serve) {
+    $task=Get-ScheduledTask -TaskName 'Recruiting ATS Serve' -ErrorAction SilentlyContinue
+    if ($task) { Start-ScheduledTask -TaskName $task.TaskName; return }
+    Start-Process -FilePath $exe -ArgumentList "$scriptArgs -Serve" -WorkingDirectory $PSScriptRoot -WindowStyle Hidden
+    return
+}
+# A single supervisor owns one web process and one worker.
+$lock=$null
+try {
+    $lock=[IO.File]::Open((Join-Path $logDir 'server.lock'),'OpenOrCreate','ReadWrite','None')
+    $stamp=Get-Date -Format 'yyyyMMdd-HHmmss'
+    $launch='-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'+(Join-Path $PSScriptRoot 'run-local.ps1')+'" -Team'
+    $service=Start-Process -FilePath $exe -ArgumentList $launch -WorkingDirectory $PSScriptRoot -WindowStyle Hidden -PassThru -Wait -RedirectStandardOutput (Join-Path $logDir "server-$stamp.log") -RedirectStandardError (Join-Path $logDir "server-$stamp.err.log")
+    if ($service.ExitCode -ne 0) {throw "Team service exited with code $($service.ExitCode)"}
+} catch {
+    Add-Content (Join-Path $logDir 'server.log') ("{0:u} {1}" -f [DateTime]::Now,$_.Exception.Message)
+    exit 1
+} finally {if ($lock) {$lock.Dispose()}}

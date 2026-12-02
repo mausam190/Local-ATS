@@ -1,8 +1,15 @@
-param([switch]$ShowLogin)
+param([switch]$ShowLogin, [switch]$Team)
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $data = Join-Path $PSScriptRoot 'data\local'
 $credentialFile = Join-Path $data 'admin.xml'
+$teamConfigured = (Test-Path .env) -and (Select-String -LiteralPath .env -Pattern '^TEAM_MODE=(true|1)\s*$' -Quiet)
+if ($teamConfigured -and !$Team) {
+    if ($ShowLogin) {throw 'Team mode uses individual logins.'}
+    & "$PSScriptRoot\start-team.ps1"
+    return
+}
+$env:TEAM_MODE = if ($Team) {'1'} else {'0'}
 if ($ShowLogin) {
     $credential = Import-Clixml -LiteralPath $credentialFile
     Write-Host $credential.UserName $credential.GetNetworkCredential().Password
@@ -14,7 +21,7 @@ if ($listener) {
     try {
         $api = Invoke-RestMethod 'http://127.0.0.1:8080/openapi.json' -TimeoutSec 3
     } catch { $api = $null }
-    if ($api.info.title -eq 'Recruiting ATS' -and (Test-Path $credentialFile)) {
+    if (!$Team -and $api.info.title -eq 'Recruiting ATS' -and (Test-Path $credentialFile)) {
         Write-Host 'Recruiting ATS is already running. Open http://127.0.0.1:8080'
         return
     }
@@ -60,13 +67,12 @@ try {
     & npm.cmd run build
     CheckExit 'Building frontend'
 } finally { Pop-Location }
-if (!(Test-Path $credentialFile)) {
+if (!$Team -and !(Test-Path $credentialFile)) {
     $random = & $python -c "import secrets;print(secrets.token_urlsafe(24))"
     CheckExit 'Generating admin password'
     $secure = ConvertTo-SecureString $random -AsPlainText -Force
     [pscredential]::new('admin@example.test', $secure) | Export-Clixml $credentialFile
 }
-$credential = Import-Clixml $credentialFile
 $env:DATABASE_URL = 'sqlite:///' + (Join-Path $data 'ats.sqlite3').Replace('\','/')
 $env:ATS_ORIGIN = 'http://127.0.0.1:8080'
 $env:LLM_PROVIDER = 'disabled'
@@ -84,11 +90,41 @@ Push-Location backend
 try {
     & $python -m alembic upgrade head
     CheckExit 'Database migrations'
-    $credential.GetNetworkCredential().Password | & $python -m app.local_demo
-    CheckExit 'Preparing demo database'
-    Write-Host "Open $env:ATS_ORIGIN . Login: $($credential.UserName)"
-    Write-Host 'Show the password in another PowerShell with: powershell -ExecutionPolicy Bypass -File .\run-local.ps1 -ShowLogin'
-    Write-Host 'Press Ctrl+C to stop.'
+    $bindAddress = '127.0.0.1'
+    if ($Team) {
+        $cli = Join-Path $env:ProgramFiles 'Tailscale\tailscale.exe'
+        $status = (& $cli status --json | ConvertFrom-Json)
+        if ($status.BackendState -ne 'Running') {throw 'Connect Tailscale on this host first.'}
+        $ip = $status.Self.TailscaleIPs | Where-Object {$_ -match '^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.'} | Select-Object -First 1
+        if (!$ip) {throw 'Tailscale IPv4 is unavailable.'}
+        foreach ($name in @('BlockNonTail','AllowTail')) {
+            $rule = Get-NetFirewallRule -PolicyStore ActiveStore -Name "ATS-8080-$name" -ErrorAction Stop
+            $ports = $rule | Get-NetFirewallPortFilter
+            $addresses = $rule | Get-NetFirewallAddressFilter
+            $action = if ($name -eq 'AllowTail') {'Allow'} else {'Block'}
+            if ($rule.Enabled -ne 'True' -or $rule.Direction -ne 'Inbound' -or $rule.Action -ne $action -or
+                $ports.LocalPort -ne '8080' -or $ports.Protocol -ne 'TCP') {throw 'Run team-firewall.ps1 as administrator.'}
+            if ($name -eq 'AllowTail' -and ($addresses.LocalAddress -notcontains $ip -or
+                ($addresses.RemoteAddress -notcontains '100.64.0.0/10' -and $addresses.RemoteAddress -notcontains '100.64.0.0/255.192.0.0'))) {throw 'Refresh team-firewall.ps1 for this Tailscale address.'}
+        }
+        $dns = ([string]$status.Self.DNSName).TrimEnd('.')
+        $hosts = @($ip, $env:COMPUTERNAME, '127.0.0.1','localhost')
+        if ($dns) {$hosts += @($dns, $dns.Split('.')[0])}
+        $env:ATS_TEAM_ORIGINS = (($hosts | ForEach-Object {"http://"+$_.ToLowerInvariant()+":8080"} | Sort-Object -Unique) -join ',')
+        $env:ATS_ORIGIN = "http://"+$ip+":8080"
+        $env:ATS_ENV = 'team'
+        & $python -c "from app.bootstrap_admin import require_team_admin; require_team_admin()"
+        CheckExit 'Team admin check'
+        $bindAddress = '0.0.0.0'
+        Write-Host "Team ATS at $env:ATS_ORIGIN"
+    } else {
+        $credential = Import-Clixml $credentialFile
+        $credential.GetNetworkCredential().Password | & $python -m app.local_demo
+        CheckExit 'Preparing demo database'
+        Write-Host "Open $env:ATS_ORIGIN . Login: $($credential.UserName)"
+        Write-Host 'Show the password in another PowerShell with: powershell -ExecutionPolicy Bypass -File .\run-local.ps1 -ShowLogin'
+        Write-Host 'Press Ctrl+C to stop.'
+    }
     if ($env:RESUME_LOCAL_ROOT -and $env:RESUME_PILOT_FOLDER) {
         if ($env:RESUME_SHARED_FOLDER) {
             $verified = $false
@@ -109,9 +145,14 @@ try {
         }
         $env:RESUME_CONNECTOR = 'local'
         $env:RESUME_SYNC_INTERVAL = '60'
-        $worker = Start-Process -FilePath $python -ArgumentList '-m','app.worker','run' -WindowStyle Hidden -PassThru
+        $workerLogs = @{}
+        if ($Team) {
+            $stem = Join-Path $data ("..\team\worker-" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+            $workerLogs = @{RedirectStandardOutput="$stem.log"; RedirectStandardError="$stem.err.log"}
+        }
+        $worker = Start-Process @workerLogs -FilePath $python -ArgumentList '-m','app.worker','run' -WindowStyle Hidden -PassThru
     }
-    & $python -m uvicorn app.local_demo:web --factory --host 127.0.0.1 --port 8080 --no-access-log
+    & $python -m uvicorn app.local_demo:web --factory --host $bindAddress --port 8080 --no-access-log --no-proxy-headers
     CheckExit 'Local ATS server'
  } finally {
     if ($worker -and !$worker.HasExited) { $worker.Kill() }
