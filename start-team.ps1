@@ -58,9 +58,39 @@ if ($InstallTasks) {
     return
 }
 if (!$Serve) {
-    $task=Get-ScheduledTask -TaskName 'Recruiting ATS Serve' -ErrorAction SilentlyContinue
-    if ($task) { Start-ScheduledTask -TaskName $task.TaskName; return }
-    Start-Process -FilePath $exe -ArgumentList "$scriptArgs -Serve" -WorkingDirectory $PSScriptRoot -WindowStyle Hidden
+    $cli = Join-Path $env:ProgramFiles 'Tailscale\tailscale.exe'
+    $ip = & $cli ip -4 | Select-Object -First 1
+    if (!$ip) {Write-Warning 'No Tailscale IPv4 detected; checking localhost.'; $ip = '127.0.0.1'}
+    $url = "http://${ip}:8080"
+    function Test-DirectListener {
+        $owners = @{}
+        foreach ($line in netstat -ano -p TCP) {
+            if ($line -match '^\s*TCP\s+(?<address>[0-9.]+):8080\s+\S+\s+LISTENING\s+(?<owner>[0-9]+)') {
+                $owners[$Matches.address] = $Matches.owner
+            }
+        }
+        if (!$owners['0.0.0.0'] -and (!$owners[$ip] -or $owners[$ip] -ne $owners['127.0.0.1'])) {return $false}
+        try {
+            $response = Invoke-WebRequest -UseBasicParsing "$url/api/health" -TimeoutSec 3
+            return (($response.Content | ConvertFrom-Json).status -eq 'ok')
+        } catch {return $false}
+    }
+    if (!(Test-DirectListener)) {
+        $task=Get-ScheduledTask -TaskName 'Recruiting ATS Serve' -ErrorAction SilentlyContinue
+        if ($task) { Start-ScheduledTask -TaskName $task.TaskName }
+        else {
+            Start-Process -FilePath $exe -ArgumentList "$scriptArgs -Serve" -WorkingDirectory $PSScriptRoot -WindowStyle Hidden
+        }
+    }
+    for ($attempt=0; $attempt -lt 90; $attempt++) {
+        if (Test-DirectListener) {break}
+        Start-Sleep -Seconds 1
+    }
+    netstat -ano -p TCP | Select-String '^\s*TCP\s+\S+:8080\s+.*LISTENING' | ForEach-Object {$_.Line}
+    if ($attempt -eq 90) {throw 'Team server did not become healthy. See data/team/server*.err.log.'}
+    if ($ip -eq '127.0.0.1') {Write-Warning 'Local ATS is ready. Connect Tailscale before sharing a team URL.'; return}
+    Write-Host "Kanchan: open $url/ in your browser."
+    Write-Host "From Kanchan's PC: Test-NetConnection $ip -Port 8080"
     return
 }
 # A single supervisor owns one web process and one worker.

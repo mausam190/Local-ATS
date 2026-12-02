@@ -90,10 +90,10 @@ Login and recovery routes are rate-limited (30 attempts per path and peer IP
 per minute per server process). Restarting the host service requires signing
 in again.
 
-The firewall script requires enabled Windows Firewall profiles. Its sole
+The firewall script enables Windows Firewall profiles. Its sole
 allow rule is scoped to the Tailscale adapter, its current local IPv4 address,
 and remote 100.64.0.0/10. It also adds block rules for other remote IPv4
-ranges and enumerated non-Tailscale adapters. The team server binds to IPv4.
+ranges and enumerated non-Tailscale adapters. The team server listens directly on loopback and the IPv4 address from `tailscale ip -4`. Set `TEAM_BIND=0.0.0.0` in the local .env to request all IPv4 interfaces. At startup the launcher removes any node-level Tailscale Serve mapping on port 8080. Other ports are preserved. Use the machine address printed by start-team.ps1.
 Re-run the rule script after an adapter or Tailscale IP change.
 
 ## Background tasks and logs

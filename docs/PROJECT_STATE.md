@@ -51,3 +51,4 @@ Native team mode is opt-in. See TEAM_ACCESS.md for Tailscale-only serving, invit
 
 Verified team mode with 94 backend tests and the frontend checks. Chromium exercised synthetic accounts on the host's Tailscale IPv4 and MagicDNS addresses, including the invitation flow. Remote-device access, reboot startup and scheduled backup execution await owner setup.
 Team administrators can recover access interactively on the host using start-team.ps1 -ResetAdmin. Recovery updates authentication records in one transaction.
+Direct team startup serves React and FastAPI from one process on loopback and the active Tailscale IPv4. The root and API health returned HTTP 200 on both addresses and MagicDNS on the host.

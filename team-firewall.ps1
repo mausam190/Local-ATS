@@ -8,7 +8,7 @@ $ip = Get-NetIPAddress -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4 |
     Select-Object -First 1 -ExpandProperty IPAddress
 if (!$ip) { throw 'Connect this PC to Tailscale first.' }
 if ((Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object { !$_.Enabled })) {
-    throw 'Enable Windows Firewall on all profiles first.'
+    Set-NetFirewallProfile -Profile Domain,Private,Public -Enabled True
 }
 $group = "Recruiting ATS TCP $Port"
 # Block other source ranges even if another application has a general allow rule.
@@ -21,7 +21,10 @@ if ($otherAdapters.Count) {
     $rules += @{Name="ATS-$Port-BlockOtherAdapters";Action='Block';RemoteAddress='Any';InterfaceAlias=$otherAdapters}
 }
 foreach ($rule in $rules) {
-    Get-NetFirewallRule -Name $rule.Name -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+    if (Get-NetFirewallRule -Name $rule.Name -ErrorAction SilentlyContinue) {
+        Set-NetFirewallRule @rule -Enabled True -Protocol TCP -Direction Inbound -LocalPort $Port -Profile Any | Out-Null
+        continue
+    }
     New-NetFirewallRule @rule -DisplayName $rule.Name -Group $group -Protocol TCP -Direction Inbound -LocalPort $Port -Profile Any | Out-Null
 }
 Write-Host "Configured TCP $Port on the Tailscale adapter."

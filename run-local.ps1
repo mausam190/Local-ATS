@@ -94,28 +94,30 @@ try {
     if ($Team) {
         $cli = Join-Path $env:ProgramFiles 'Tailscale\tailscale.exe'
         $status = (& $cli status --json | ConvertFrom-Json)
-        if ($status.BackendState -ne 'Running') {throw 'Connect Tailscale on this host first.'}
-        $ip = $status.Self.TailscaleIPs | Where-Object {$_ -match '^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.'} | Select-Object -First 1
-        if (!$ip) {throw 'Tailscale IPv4 is unavailable.'}
-        foreach ($name in @('BlockNonTail','AllowTail')) {
-            $rule = Get-NetFirewallRule -PolicyStore ActiveStore -Name "ATS-8080-$name" -ErrorAction Stop
-            $ports = $rule | Get-NetFirewallPortFilter
-            $addresses = $rule | Get-NetFirewallAddressFilter
-            $action = if ($name -eq 'AllowTail') {'Allow'} else {'Block'}
-            if ($rule.Enabled -ne 'True' -or $rule.Direction -ne 'Inbound' -or $rule.Action -ne $action -or
-                $ports.LocalPort -ne '8080' -or $ports.Protocol -ne 'TCP') {throw 'Run team-firewall.ps1 as administrator.'}
-            if ($name -eq 'AllowTail' -and ($addresses.LocalAddress -notcontains $ip -or
-                ($addresses.RemoteAddress -notcontains '100.64.0.0/10' -and $addresses.RemoteAddress -notcontains '100.64.0.0/255.192.0.0'))) {throw 'Refresh team-firewall.ps1 for this Tailscale address.'}
+        $allInterfaces = Select-String -LiteralPath (Join-Path $PSScriptRoot '.env') -Pattern '^TEAM_BIND=0\.0\.0\.0\s*$' -Quiet
+        $connected = $status.BackendState -eq 'Running'
+        if (!$connected -and !$allInterfaces) {throw 'Connect Tailscale on this host first.'}
+        $ip = if ($connected) {& $cli ip -4 | Select-Object -First 1}
+        if (!$ip -and !$allInterfaces) {throw 'Tailscale IPv4 is unavailable. Connect Tailscale or explicitly set TEAM_BIND=0.0.0.0.'}
+        $bindAddress = if ($allInterfaces) {'0.0.0.0'} else {$ip}
+        $serveConfig = if ($connected) {
+            & $cli serve status --json | ConvertFrom-Json
+            CheckExit 'Reading Tailscale Serve configuration'
+        }
+        $mapping = $serveConfig.TCP.'8080'
+        if ($mapping) {
+            $protocol = if ($mapping.HTTP) {'http'} elseif ($mapping.HTTPS) {'https'} else {'tcp'}
+            & $cli serve "--$protocol=8080" off
+            CheckExit 'Removing the conflicting Tailscale Serve listener on port 8080'
         }
         $dns = ([string]$status.Self.DNSName).TrimEnd('.')
         $hosts = @($ip, $env:COMPUTERNAME, '127.0.0.1','localhost')
         if ($dns) {$hosts += @($dns, $dns.Split('.')[0])}
-        $env:ATS_TEAM_ORIGINS = (($hosts | ForEach-Object {"http://"+$_.ToLowerInvariant()+":8080"} | Sort-Object -Unique) -join ',')
-        $env:ATS_ORIGIN = "http://"+$ip+":8080"
+        $env:ATS_TEAM_ORIGINS = (($hosts | Where-Object {$_} | ForEach-Object {"http://"+$_.ToLowerInvariant()+":8080"} | Sort-Object -Unique) -join ',')
+        if ($ip) {$env:ATS_ORIGIN = "http://"+$ip+":8080"}
         $env:ATS_ENV = 'team'
         & $python -c "from app.bootstrap_admin import require_team_admin; require_team_admin()"
         CheckExit 'Team admin check'
-        $bindAddress = '0.0.0.0'
         Write-Host "Team ATS at $env:ATS_ORIGIN"
     } else {
         $credential = Import-Clixml $credentialFile
@@ -152,7 +154,8 @@ try {
         }
         $worker = Start-Process @workerLogs -FilePath $python -ArgumentList '-m','app.worker','run' -WindowStyle Hidden -PassThru
     }
-    & $python -m uvicorn app.local_demo:web --factory --host $bindAddress --port 8080 --no-access-log --no-proxy-headers
+    if ($Team) { & $python -m app.team_server $bindAddress }
+    else { & $python -m uvicorn app.local_demo:web --factory --host $bindAddress --port 8080 --no-access-log --no-proxy-headers }
     CheckExit 'Local ATS server'
  } finally {
     if ($worker -and !$worker.HasExited) { $worker.Kill() }
