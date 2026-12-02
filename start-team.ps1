@@ -1,4 +1,4 @@
-param([switch]$InstallTasks,[switch]$Serve,[switch]$Backup,[switch]$SetupAdmin,[string]$BackupFolder)
+param([switch]$InstallTasks,[switch]$Serve,[switch]$Backup,[switch]$SetupAdmin,[switch]$ResetAdmin,[string]$BackupFolder)
 $ErrorActionPreference='Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $settings=@{}
@@ -13,6 +13,15 @@ $env:DATABASE_URL='sqlite:///'+$db.Replace('\','/')
 $logDir=Join-Path $PSScriptRoot 'data\team'
 New-Item -ItemType Directory -Force $logDir | Out-Null
 function Check([string]$operation) { if ($LASTEXITCODE -ne 0) {throw "$operation failed with exit code $LASTEXITCODE"} }
+if ($ResetAdmin) {
+    Push-Location backend
+    try {
+        & $python -m app.bootstrap_admin --reset
+        Check 'Admin reset'
+        Write-Host 'Administrator ready. Sign in with your new passphrase.'
+    } finally {Pop-Location}
+    return
+}
 if ($SetupAdmin) {
     Push-Location backend
     try {

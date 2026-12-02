@@ -147,3 +147,7 @@ the Wi-Fi address cannot reach TCP 8080. Reboot the host and confirm service
 availability, OneDrive hydration, and a successful daily backup in the chosen
 folder. These checks depend on your tailnet policy, Windows logon rights and
 backup storage.
+
+## Recover a team administrator
+
+From the project folder on the host, run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\start-team.ps1 -ResetAdmin`. Enter your own email and confirm a passphrase of 15 to 256 characters with at least five distinct characters. Recovery activates that account as an administrator, disables the demo account, and revokes sessions and pending reset or invitation links for both accounts. Sign in again. The server can stay running.

@@ -50,3 +50,4 @@ Candidate profiles display a responsive resume sheet with full-width experience 
 Native team mode is opt-in. See TEAM_ACCESS.md for Tailscale-only serving, invitations, Windows tasks, and tested SQLite snapshots. Production cutover requires the owner's admin credentials and backup destination.
 
 Verified team mode with 94 backend tests and the frontend checks. Chromium exercised synthetic accounts on the host's Tailscale IPv4 and MagicDNS addresses, including the invitation flow. Remote-device access, reboot startup and scheduled backup execution await owner setup.
+Team administrators can recover access interactively on the host using start-team.ps1 -ResetAdmin. Recovery updates authentication records in one transaction.

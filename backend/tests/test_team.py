@@ -52,3 +52,37 @@ def test_tailnet_boundaries_invitation_and_backup(tmp_path: Path, monkeypatch: p
         assert response.status_code == 429
     snapshot = backup(source, tmp_path / "daily backups")
     restore_test(snapshot)
+
+@pytest.mark.parametrize("existing", [True, False])
+def test_team_admin_recovery(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, existing: bool) -> None:
+    from sqlalchemy import select
+
+    from app.bootstrap_admin import main
+
+    url = f"sqlite:///{(tmp_path / 'recovery.db').as_posix()}"
+    monkeypatch.setenv("DATABASE_URL", url)
+    monkeypatch.setenv("TEAM_MODE", "1")
+    command.upgrade(Config("alembic.ini"), "head")
+    sessions = make_sessions(url)
+    email = "owner@team.test"
+    old = "previous-demo-passphrase"
+    with sessions.begin() as db:
+        db.add(Account(email="admin@example.test", role=Role.ADMIN, password_hash=hash_password(old)))
+        if existing:
+            db.add(Account(email=email, role=Role.RECRUITER, active=False, password_hash=hash_password(old)))
+    monkeypatch.setattr("builtins.input", lambda _: email.upper())
+    for weak in ("aB2!x", "a" * 20):
+        monkeypatch.setattr("app.bootstrap_admin.getpass", lambda _, value=weak: value)
+        with pytest.raises(SystemExit):
+            main(reset=True)
+    password = "new-synthetic-passphrase"
+    monkeypatch.setattr("app.bootstrap_admin.getpass", lambda _: password)
+    main(reset=True)
+    with sessions() as db:
+        assert db.scalar(select(Account.active).where(Account.email == "admin@example.test")) is False
+    origin = "http://ats-host:8080"
+    app = create_app(sessions, token_urlsafe(40), team_origins=frozenset({origin}))
+    with TestClient(app, base_url=origin, client=("127.0.0.1", 5000)) as client:
+        response = client.post("/api/auth/login", headers={"Origin": origin}, json={"email": email, "password": password})
+        assert response.status_code == 200
+        assert response.json()["role"] == "admin"
